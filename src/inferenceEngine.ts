@@ -802,6 +802,7 @@ export async function getOrInitWebLLMEngine(
   onProgress?: (report: InitProgressReport) => void
 ): Promise<MLCEngine> {
   const modelSpec = AVAILABLE_MODELS.find((m) => m.id === modelId);
+  if (typeof navigator === 'undefined' || !('gpu' in navigator)) throw new Error('WebGPU not available');
   const targetMlcId = modelSpec?.mlcModelId || 'Qwen2.5-0.5B-Instruct-q4f32_1-MLC';
 
   // Fast path: if already loaded this exact model, return existing engine
