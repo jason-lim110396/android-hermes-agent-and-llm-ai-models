@@ -126,6 +126,7 @@ export default function ImageStudio() {
   }, []);
 
   const handleGenerate = async (retryLowMem?: boolean) => {
+    if (typeof AbortController === 'undefined') return;
     if (!prompt.trim() || localGenerating || isGenerating) return;
 
     triggerHaptic('selection');
