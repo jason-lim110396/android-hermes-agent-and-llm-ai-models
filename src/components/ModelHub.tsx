@@ -79,6 +79,7 @@ export default function ModelHub() {
 
   const [selectedFamily, setSelectedFamily] = useState<'all' | 'downloaded' | 'recommended' | 'text' | 'vision' | 'image' | 'voice' | 'embedding'>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [downloadProgress, setDownloadProgress] = useState<Record<string, number>>({});
   const [showCompareModal, setShowCompareModal] = useState(false);
   const [compareCategory, setCompareCategory] = useState<'all' | 'text' | 'vision' | 'image' | 'voice' | 'embedding'>('all');
   const [compareViewMode, setCompareViewMode] = useState<'cards' | 'table'>('cards');
