@@ -1015,7 +1015,11 @@ export default function ChatView() {
   // Mobile UX: soft keyboard awareness (Capacitor Android WebView) + jump-to-latest tracking
   const [keyboardHeight, setKeyboardHeight] = useState(0);
   const [isComposerFocused, setIsComposerFocused] = useState(false);
+<<<<<<< HEAD
+  const [failedMessageIds, setFailedMessageIds] = useState<Set<string>>(new Set());
+=======
   const [chatSearchQuery, setChatSearchQuery] = useState<string>('');
+>>>>>>> origin/main
   const [isAwayFromBottom, setIsAwayFromBottom] = useState(false);
   const [unreadStreamingTokens, setUnreadStreamingTokens] = useState(0);
   const lastContentLengthRef = useRef(0);
@@ -4873,3 +4877,4 @@ export default function ChatView() {
     </div>
   );
 }
+
