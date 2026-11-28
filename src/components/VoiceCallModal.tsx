@@ -184,6 +184,7 @@ export default function VoiceCallModal({ isOpen, onClose }: VoiceCallModalProps)
 
   // Start or restart speech recognition safely
   const startRecognitionSafe = useCallback(() => {
+    if (!hasSpeechRecognition) return;
     if (typeof window === 'undefined' || !isOpenRef.current) return;
     if (isMutedRef.current) return;
 
