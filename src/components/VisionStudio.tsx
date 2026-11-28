@@ -125,6 +125,7 @@ export default function VisionStudio() {
   // so a translation can never be produced from an example paragraph.
   const [ocrSourceText, setOcrSourceText] = useState<string>('');
   const [ocrLanguage, setOcrLanguage] = useState<string>('eng');
+  const [ocrConfidence, setOcrConfidence] = useState<number | null>(null);
   const [ocrTranslatedResult, setOcrTranslatedResult] = useState<string>('');
   const [isTranslatingOcr, setIsTranslatingOcr] = useState<boolean>(false);
   const [isSpeakingOcrTranslation, setIsSpeakingOcrTranslation] = useState<boolean>(false);

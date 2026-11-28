@@ -156,6 +156,7 @@ export default function SettingsView() {
   const fallbackNotice = useAppStore((s) => s.fallbackNotice);
   const clearFallbackNotice = useAppStore((s) => s.clearFallbackNotice);
   const [newEndpoint, setNewEndpoint] = useState('');
+  const [settingsExportJson, setSettingsExportJson] = useState<string>('');
   const [newKey, setNewKey] = useState('');
   const [newModel, setNewModel] = useState('');
   const [newLabel, setNewLabel] = useState('');

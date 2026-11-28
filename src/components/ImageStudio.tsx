@@ -96,6 +96,7 @@ export default function ImageStudio() {
   const [copiedPrompt, setCopiedPrompt] = useState(false);
   const [history, setHistory] = useState<GeneratedHistoryItem[]>([]);
   const [localGenerating, setLocalGenerating] = useState(false);
+  const [stylePreset, setStylePreset] = useState<string>('photorealistic');
   const [generationError, setGenerationError] = useState<string | null>(null);
   const [lastGenNotice, setLastGenNotice] = useState<string | null>(null);
   const [lowMemoryMode, setLowMemoryMode] = useState<boolean>(false);
