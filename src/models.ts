@@ -17,6 +17,7 @@ export interface ModelSpec {
   requiresWebGpu?: boolean;
   engine?: 'webgpu' | 'cpu-wasm';
   isRecommended?: boolean;
+  experimental?: boolean;
   capabilities: ('text' | 'vision' | 'agent' | 'code' | 'tools' | 'image-gen')[];
   inputTypes: ('text' | 'image' | 'camera' | 'file' | 'audio')[];
   outputTypes: ('text' | 'image' | 'code' | 'audio')[];
