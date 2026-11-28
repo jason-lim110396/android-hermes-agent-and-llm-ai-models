@@ -67,7 +67,8 @@ export default function VoiceCallModal({ isOpen, onClose }: VoiceCallModalProps)
   const [callDurationSec, setCallDurationSec] = useState(0);
   const [userSpeechDraft, setUserSpeechDraft] = useState('');
   const [assistantText, setAssistantText] = useState('');
-  const [permissionError, setPermissionError] = useState<string | null>(null);\n  const [audioLevel, setAudioLevel] = useState<number>(0);
+  const [permissionError, setPermissionError] = useState<string | null>(null);
+  const [audioLevel, setAudioLevel] = useState<number>(0);
   const [showQuickInput, setShowQuickInput] = useState(false);
   const [manualInputText, setManualInputText] = useState('');
 
