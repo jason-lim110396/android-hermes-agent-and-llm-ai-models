@@ -156,6 +156,9 @@ export default function SettingsView() {
   const fallbackNotice = useAppStore((s) => s.fallbackNotice);
   const clearFallbackNotice = useAppStore((s) => s.clearFallbackNotice);
   const [newEndpoint, setNewEndpoint] = useState('');
+  const [keyboardShortcuts, setKeyboardShortcuts] = useState<boolean>(true);
+  const [fontScale, setFontScale] = useState<number>(1);
+  const [reducedMotion, setReducedMotion] = useState<boolean>(false);
   const [cloudBackup, setCloudBackup] = useState<boolean>(false);
   const [restoreFromBackup, setRestoreFromBackup] = useState<boolean>(false);
   const [dataExportFormat, setDataExportFormat] = useState<'csv'|'json'>('json');
