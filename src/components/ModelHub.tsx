@@ -78,6 +78,8 @@ export default function ModelHub() {
   const checkCacheStatus = useAppStore((s) => s.checkCacheStatus);
 
   const [selectedFamily, setSelectedFamily] = useState<'all' | 'downloaded' | 'recommended' | 'text' | 'vision' | 'image' | 'voice' | 'embedding'>('all');
+  const [compareModels, setCompareModels] = useState<string[]>([]);
+  const [ramUsageDisplay, setRamUsageDisplay] = useState<boolean>(true);
   const [sizeFilter, setSizeFilter] = useState<'all'|'small'|'medium'|'large'>('all');
   const [sortByPerformance, setSortByPerformance] = useState<boolean>(false);
   const [offlineMode, setOfflineMode] = useState<boolean>(false);
