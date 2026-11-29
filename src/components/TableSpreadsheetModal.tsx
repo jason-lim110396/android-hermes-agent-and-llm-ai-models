@@ -48,6 +48,8 @@ export default function TableSpreadsheetModal({
   const [rows, setRows] = useState<string[][]>([]);
   const [copiedType, setCopiedType] = useState<string | null>(null);
   const [searchFilter, setSearchFilter] = useState('');
+  const [rowCount, setRowCount] = useState<number>(0);
+  const [cellFormat, setCellFormat] = useState<string>('text');
 
   // Parse markdown table string into headers and 2D row array
   const parseMarkdownTable = (rawText: string) => {
