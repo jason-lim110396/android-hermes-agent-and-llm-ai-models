@@ -96,6 +96,8 @@ export default function ImageStudio() {
   const [copiedPrompt, setCopiedPrompt] = useState(false);
   const [history, setHistory] = useState<GeneratedHistoryItem[]>([]);
   const [localGenerating, setLocalGenerating] = useState(false);
+  const [promptHistory, setPromptHistory] = useState<string[]>([]);
+  const [seedControl, setSeedControl] = useState<number | null>(null);
   const [controlNetPose, setControlNetPose] = useState<string | null>(null);
   const [imageToImage, setImageToImage] = useState<boolean>(false);
   const [inpaintMaskEditor, setInpaintMaskEditor] = useState<boolean>(false);
