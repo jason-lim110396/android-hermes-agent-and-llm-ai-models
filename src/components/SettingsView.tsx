@@ -156,6 +156,9 @@ export default function SettingsView() {
   const fallbackNotice = useAppStore((s) => s.fallbackNotice);
   const clearFallbackNotice = useAppStore((s) => s.clearFallbackNotice);
   const [newEndpoint, setNewEndpoint] = useState('');
+  const [proxyConfig, setProxyConfig] = useState<string>('');
+  const [apiKeyManagement, setApiKeyManagement] = useState<boolean>(true);
+  const [debugLogs, setDebugLogs] = useState<boolean>(false);
   const [dataUsageStats, setDataUsageStats] = useState<boolean>(true);
   const [crashReporting, setCrashReporting] = useState<boolean>(true);
   const [devMode, setDevMode] = useState<boolean>(false);
