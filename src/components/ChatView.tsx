@@ -1021,6 +1021,8 @@ export default function ChatView() {
   const [virtualizedList, setVirtualizedList] = useState<boolean>(true);
   const [offlineQueue, setOfflineQueue] = useState<any[]>([]);
   const [retryOnReconnect, setRetryOnReconnect] = useState<boolean>(true);
+  const [toastQueue, setToastQueue] = useState<any[]>([]);
+  const [notificationCenter, setNotificationCenter] = useState<boolean>(true);
   const [messageSearchQuery, setMessageSearchQuery] = useState<string>('');
   const [searchDateFilter, setSearchDateFilter] = useState<string>('');
   const [branchFromMessageId, setBranchFromMessageId] = useState<string | null>(null);
