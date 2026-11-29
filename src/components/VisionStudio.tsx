@@ -124,6 +124,8 @@ export default function VisionStudio() {
   // Never prefilled: the source box only holds text the user scanned or typed,
   // so a translation can never be produced from an example paragraph.
   const [ocrSourceText, setOcrSourceText] = useState<string>('');
+  const [ocrTtsEnabled, setOcrTtsEnabled] = useState<boolean>(false);
+  const [ocrCopyAll, setOcrCopyAll] = useState<boolean>(false);
   const [batchScanImages, setBatchScanImages] = useState<string[]>([]);
   const [ocrLanguage, setOcrLanguage] = useState<string>('eng');
   const [ocrConfidence, setOcrConfidence] = useState<number | null>(null);
