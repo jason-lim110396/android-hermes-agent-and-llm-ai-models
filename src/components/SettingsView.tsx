@@ -156,6 +156,9 @@ export default function SettingsView() {
   const fallbackNotice = useAppStore((s) => s.fallbackNotice);
   const clearFallbackNotice = useAppStore((s) => s.clearFallbackNotice);
   const [newEndpoint, setNewEndpoint] = useState('');
+  const [dataUsageStats, setDataUsageStats] = useState<boolean>(true);
+  const [crashReporting, setCrashReporting] = useState<boolean>(true);
+  const [devMode, setDevMode] = useState<boolean>(false);
   const [notificationsEnabled, setNotificationsEnabled] = useState<boolean>(true);
   const [autoUpdateCheck, setAutoUpdateCheck] = useState<boolean>(true);
   const [aboutVersion, setAboutVersion] = useState<string>('1.0.0');
