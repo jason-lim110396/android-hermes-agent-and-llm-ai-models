@@ -270,6 +270,8 @@ export default function CodeSandboxModal({
   const [activeTab, setActiveTab] = useState<'preview' | 'code' | 'console'>('preview');
   const [logs, setLogs] = useState<ConsoleEntry[]>([]);
   const [copied, setCopied] = useState(false);
+  const [language, setLanguage] = useState<string>('js');
+  const [runOutput, setRunOutput] = useState<string>('');
 
   // Fresh session on every open. The FAB opens the sandbox with an empty
   // initialCode on purpose, but a falsy value used to be skipped by the old

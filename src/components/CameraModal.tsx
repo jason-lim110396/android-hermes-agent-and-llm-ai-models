@@ -54,6 +54,8 @@ export default function CameraModal({ isOpen, onClose, onCapture }: CameraModalP
   const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment');
   const [zoomLevel, setZoomLevel] = useState<1 | 2 | 3>(1);
   const [torchEnabled, setTorchEnabled] = useState(false);
+  const [documentFilter, setDocumentFilter] = useState<string>('none');
+  const [burstMode, setBurstMode] = useState<boolean>(false);
   const [hasTorch, setHasTorch] = useState(false);
   const [scanMode, setScanMode] = useState<'photo' | 'document' | 'ar-hud' | 'keyframes'>('photo');
   const [showGrid, setShowGrid] = useState(false);
