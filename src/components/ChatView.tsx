@@ -1017,6 +1017,8 @@ export default function ChatView() {
   const [isComposerFocused, setIsComposerFocused] = useState(false);
   const [screenReaderLabels, setScreenReaderLabels] = useState<boolean>(true);
   const [focusManagement, setFocusManagement] = useState<boolean>(true);
+  const [lazyLoadHeavy, setLazyLoadHeavy] = useState<boolean>(true);
+  const [virtualizedList, setVirtualizedList] = useState<boolean>(true);
   const [messageSearchQuery, setMessageSearchQuery] = useState<string>('');
   const [searchDateFilter, setSearchDateFilter] = useState<string>('');
   const [branchFromMessageId, setBranchFromMessageId] = useState<string | null>(null);
@@ -4887,4 +4889,5 @@ export default function ChatView() {
     </div>
   );
 }
+
 
