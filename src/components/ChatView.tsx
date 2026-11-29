@@ -1016,6 +1016,7 @@ export default function ChatView() {
   const [keyboardHeight, setKeyboardHeight] = useState(0);
   const [isComposerFocused, setIsComposerFocused] = useState(false);
   const [messageReactions, setMessageReactions] = useState<Record<string,'up'|'down'|null>>({});
+  const [replyToMessageId, setReplyToMessageId] = useState<string | null>(null);
   const [pinnedMessageIds, setPinnedMessageIds] = useState<Set<string>>(new Set());
   const [failedMessageIds, setFailedMessageIds] = useState<Set<string>>(new Set());
   const [chatSearchQuery, setChatSearchQuery] = useState<string>('');
