@@ -125,6 +125,7 @@ export default function VisionStudio() {
   // so a translation can never be produced from an example paragraph.
   const [ocrSourceText, setOcrSourceText] = useState<string>('');
   const [ocrTtsEnabled, setOcrTtsEnabled] = useState<boolean>(false);
+  const [ocrCopyAll, setOcrCopyAll] = useState<boolean>(false);
   const [batchScanImages, setBatchScanImages] = useState<string[]>([]);
   const [ocrLanguage, setOcrLanguage] = useState<string>('eng');
   const [ocrConfidence, setOcrConfidence] = useState<number | null>(null);
