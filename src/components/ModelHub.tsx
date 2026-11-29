@@ -78,6 +78,8 @@ export default function ModelHub() {
   const checkCacheStatus = useAppStore((s) => s.checkCacheStatus);
 
   const [selectedFamily, setSelectedFamily] = useState<'all' | 'downloaded' | 'recommended' | 'text' | 'vision' | 'image' | 'voice' | 'embedding'>('all');
+  const [downloadManager, setDownloadManager] = useState<Record<string, number>>({});
+  const [diskSpaceUsage, setDiskSpaceUsage] = useState<number>(0);
   const [loraFineTune, setLoraFineTune] = useState<boolean>(false);
   const [quantBenchmark, setQuantBenchmark] = useState<boolean>(false);
   const [quantizationSelector, setQuantizationSelector] = useState<string>('q4');
