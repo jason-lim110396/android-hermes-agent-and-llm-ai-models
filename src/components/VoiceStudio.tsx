@@ -95,6 +95,8 @@ export default function VoiceStudio() {
   const [activeTab, setActiveTab] = useState<'tts' | 'stt' | 'cloner' | 'vocoder' | 'trimmer'>('tts');
   const [isVoiceCallOpen, setIsVoiceCallOpen] = useState(false);
   const [ttsInput, setTtsInput] = useState(SAMPLE_SCRIPTS[0]);
+  const [voiceProfile, setVoiceProfile] = useState<string>('default');
+  const [pitchSpeed, setPitchSpeed] = useState<number>(1);
   const [selectedVoiceId, setSelectedVoiceId] = useState<string>('kokoro-female');
   const [pitch, setPitch] = useState<number>(1.05);
   const [rate, setRate] = useState<number>(1.0);
