@@ -156,6 +156,9 @@ export default function SettingsView() {
   const fallbackNotice = useAppStore((s) => s.fallbackNotice);
   const clearFallbackNotice = useAppStore((s) => s.clearFallbackNotice);
   const [newEndpoint, setNewEndpoint] = useState('');
+  const [notificationsEnabled, setNotificationsEnabled] = useState<boolean>(true);
+  const [autoUpdateCheck, setAutoUpdateCheck] = useState<boolean>(true);
+  const [aboutVersion, setAboutVersion] = useState<string>('1.0.0');
   const [theme, setTheme] = useState<'dark' | 'light'>('dark');
   const [fontSize, setFontSize] = useState<number>(16);
   const [hapticEnabled, setHapticEnabled] = useState<boolean>(true);
