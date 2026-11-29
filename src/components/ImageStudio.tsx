@@ -96,6 +96,8 @@ export default function ImageStudio() {
   const [copiedPrompt, setCopiedPrompt] = useState(false);
   const [history, setHistory] = useState<GeneratedHistoryItem[]>([]);
   const [localGenerating, setLocalGenerating] = useState(false);
+  const [inpaintMask, setInpaintMask] = useState<string | null>(null);
+  const [batchGenerateCount, setBatchGenerateCount] = useState<number>(1);
   const [comparisonSlider, setComparisonSlider] = useState<number>(50);
   const [saveToGallery, setSaveToGallery] = useState<boolean>(false);
   const [imageEditParams, setImageEditParams] = useState<{crop:boolean;rotate:number;brightness:number}>({crop:false,rotate:0,brightness:1});
