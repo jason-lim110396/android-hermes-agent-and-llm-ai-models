@@ -73,6 +73,8 @@ export default function ContextCompressorModal({
   const [compressionMode, setCompressionMode] = useState<'semantic-summary' | 'fifo-sliding'>('semantic-summary');
   const [copied, setCopied] = useState(false);
   const [newPinnedFact, setNewPinnedFact] = useState('');
+  const [compressionRatio, setCompressionRatio] = useState<number>(0.5);
+  const [summaryMode, setSummaryMode] = useState<string>('short');
 
   // Persistent scratchpad facts (immune to eviction), scoped to the session
   // the modal is opened on. This component stays mounted for the whole app
