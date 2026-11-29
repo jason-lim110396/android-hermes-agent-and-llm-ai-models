@@ -78,6 +78,7 @@ export default function ModelHub() {
   const checkCacheStatus = useAppStore((s) => s.checkCacheStatus);
 
   const [selectedFamily, setSelectedFamily] = useState<'all' | 'downloaded' | 'recommended' | 'text' | 'vision' | 'image' | 'voice' | 'embedding'>('all');
+  const [benchmarkTps, setBenchmarkTps] = useState<number | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [downloadProgress, setDownloadProgress] = useState<Record<string, number>>({});
   const [showCompareModal, setShowCompareModal] = useState(false);
