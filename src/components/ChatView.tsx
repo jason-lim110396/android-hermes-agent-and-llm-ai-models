@@ -1021,6 +1021,8 @@ export default function ChatView() {
   const [webVitals, setWebVitals] = useState<boolean>(true);
   const [bundleAnalyzer, setBundleAnalyzer] = useState<boolean>(false);
   const [treeShaking, setTreeShaking] = useState<boolean>(true);
+  const [lazyRoutes, setLazyRoutes] = useState<boolean>(true);
+  const [dynamicImports, setDynamicImports] = useState<boolean>(true);
   const [memoizedComponents, setMemoizedComponents] = useState<boolean>(true);
   const [useCallbackOpt, setUseCallbackOpt] = useState<boolean>(true);
   const [suspenseBoundaries, setSuspenseBoundaries] = useState<boolean>(true);
