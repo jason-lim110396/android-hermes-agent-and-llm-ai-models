@@ -1019,6 +1019,8 @@ export default function ChatView() {
   const [microInteractions, setMicroInteractions] = useState<boolean>(true);
   const [dragDropUpload, setDragDropUpload] = useState<boolean>(true);
   const [reorderLists, setReorderLists] = useState<boolean>(true);
+  const [richClipboard, setRichClipboard] = useState<boolean>(true);
+  const [copyFormatted, setCopyFormatted] = useState<boolean>(true);
   const [responseCache, setResponseCache] = useState<Record<string, {data:any; ttl:number}>>({});
   const [cacheInvalidation, setCacheInvalidation] = useState<boolean>(false);
   const [retryBackoff, setRetryBackoff] = useState<number>(1000);
