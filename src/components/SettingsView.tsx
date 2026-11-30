@@ -156,6 +156,8 @@ export default function SettingsView() {
   const fallbackNotice = useAppStore((s) => s.fallbackNotice);
   const clearFallbackNotice = useAppStore((s) => s.clearFallbackNotice);
   const [newEndpoint, setNewEndpoint] = useState('');
+  const [formValidation, setFormValidation] = useState<boolean>(true);
+  const [inputSanitization, setInputSanitization] = useState<boolean>(true);
   const [sessionBackup, setSessionBackup] = useState<boolean>(false);
   const [importFromFile, setImportFromFile] = useState<boolean>(false);
   const [language, setLanguage] = useState<string>('en');
