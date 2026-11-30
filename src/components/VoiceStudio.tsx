@@ -95,8 +95,6 @@ export default function VoiceStudio() {
   const [activeTab, setActiveTab] = useState<'tts' | 'stt' | 'cloner' | 'vocoder' | 'trimmer'>('tts');
   const [isVoiceCallOpen, setIsVoiceCallOpen] = useState(false);
   const [ttsInput, setTtsInput] = useState(SAMPLE_SCRIPTS[0]);
-  const [voiceProfile, setVoiceProfile] = useState<string>('default');
-  const [pitchSpeed, setPitchSpeed] = useState<number>(1);
   const [selectedVoiceId, setSelectedVoiceId] = useState<string>('kokoro-female');
   const [pitch, setPitch] = useState<number>(1.05);
   const [rate, setRate] = useState<number>(1.0);
@@ -116,7 +114,6 @@ export default function VoiceStudio() {
   const [targetLang, setTargetLang] = useState('Spanish');
 
   // Audio DSP & Noise Gate State
-  const [showDspSettings, setShowDspSettings] = useState(false);
   const [noiseGateDb, setNoiseGateDb] = useState(-38);
   const [echoCancellation, setEchoCancellation] = useState(true);
   const [noiseSuppression, setNoiseSuppression] = useState(true);

@@ -147,8 +147,6 @@ export default function MarkdownNotepadModal({
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [viewMode, setViewMode] = useState<'edit' | 'preview'>('edit');
   const [copied, setCopied] = useState(false);
-  const [noteTitle, setNoteTitle] = useState<string>('');
-  const [draftContent, setDraftContent] = useState<string>('');
   const [inserted, setInserted] = useState(false);
   const seededVaultRef = useRef(false);
 

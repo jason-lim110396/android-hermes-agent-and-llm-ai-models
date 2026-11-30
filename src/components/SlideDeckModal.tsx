@@ -40,8 +40,6 @@ export default function SlideDeckModal({
   const [currentSlideIndex, setCurrentSlideIndex] = useState(0);
   const [theme, setTheme] = useState<'dark' | 'light' | 'amoled'>('dark');
   const [isPlayingAuto, setIsPlayingAuto] = useState(false);
-  const [slideCount, setSlideCount] = useState<number>(0);
-  const [transitionMode, setTransitionMode] = useState<string>('fade');
   const [copied, setCopied] = useState(false);
 
   // Parse markdown content into distinct slides

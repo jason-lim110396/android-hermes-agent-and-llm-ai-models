@@ -214,8 +214,6 @@ export default function FileSearchStudio() {
   // survives remounts and process restarts via localStorage.
   const [knowledgeDocs, setKnowledgeDocs] = useState<KnowledgeDoc[]>(loadKnowledgeDocs);
   const [kbQuery, setKbQuery] = useState('');
-  const [sortMode, setSortMode] = useState<string>('relevance');
-  const [matchCount, setMatchCount] = useState<number>(0);
   const [chunkSize, setChunkSize] = useState<number>(50); // Words per chunk
   const [similarityThreshold, setSimilarityThreshold] = useState<number>(55);
   const [isAddingDoc, setIsAddingDoc] = useState(false);
