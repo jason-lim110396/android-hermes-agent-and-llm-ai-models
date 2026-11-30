@@ -1025,6 +1025,8 @@ export default function ChatView() {
   const [routeParams, setRouteParams] = useState<Record<string,string>>({});
   const [webShareEnabled, setWebShareEnabled] = useState<boolean>(true);
   const [shareTarget, setShareTarget] = useState<boolean>(true);
+  const [webWorkerEnabled, setWebWorkerEnabled] = useState<boolean>(true);
+  const [workerProgress, setWorkerProgress] = useState<number>(0);
   const [screenReaderLabels, setScreenReaderLabels] = useState<boolean>(true);
   const [focusManagement, setFocusManagement] = useState<boolean>(true);
   const [swipeToDelete, setSwipeToDelete] = useState<boolean>(true);
