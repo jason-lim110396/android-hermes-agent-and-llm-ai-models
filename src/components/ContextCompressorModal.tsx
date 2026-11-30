@@ -113,7 +113,7 @@ export default function ContextCompressorModal({
       totalChars += (m.content || '').length;
     });
 
-    let pinnedChars = pinnedFacts.reduce((acc, f) => acc + f.length, 0);
+    const pinnedChars = pinnedFacts.reduce((acc, f) => acc + f.length, 0);
     const estimatedTokens = Math.ceil(totalChars / 4);
     const pinnedTokens = Math.ceil(pinnedChars / 4);
 

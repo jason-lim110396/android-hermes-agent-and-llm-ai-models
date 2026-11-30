@@ -834,7 +834,7 @@ export default function FileSearchStudio() {
 
                   {/* Chunk Text */}
                   <p className="text-[11px] text-zinc-300 leading-relaxed font-sans bg-zinc-950/60 p-2.5 rounded-xl border border-zinc-800/80">
-                    "{chunk.text}"
+                    &quot;{chunk.text}&quot;
                   </p>
 
                   <div className="flex items-center justify-between text-[10px] text-zinc-500 font-mono pt-1 border-t border-zinc-800/60">

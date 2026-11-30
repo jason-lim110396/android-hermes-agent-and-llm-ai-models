@@ -1932,7 +1932,6 @@ async function executeHermesAgent(
   }
 
   // Determine needed tool (Agent mode autonomous reasoning)
-  let toolToCall: (typeof AGENT_TOOLS)[0] | null = null;
   const q = userText.trim().toLowerCase();
 
   // Expanded intent matching for Hermes Autonomous Agent
