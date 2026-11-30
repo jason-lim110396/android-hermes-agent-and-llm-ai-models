@@ -5,6 +5,7 @@ import { AlertTriangle, Check, Download, Loader2, X, Zap } from 'lucide-react';
 import { useAppStore } from '@/appStore';
 import { AVAILABLE_MODELS } from '@/models';
 import { triggerHaptic } from '@/utils/haptics';
+import { useBackButtonClose } from '@/utils/backButton';
 
 /**
  * Pre-flight model prompt.
@@ -24,6 +25,11 @@ export default function ModelGateModal() {
   const closeModelGate = useAppStore((s) => s.closeModelGate);
   const setSelectedModelId = useAppStore((s) => s.setSelectedModelId);
   const hardwareProfile = useAppStore((s) => s.hardwareProfile);
+
+  // Android hardware back dismisses the sheet instead of backgrounding the app.
+  // Declining the gate (not confirming it) matches the "Cancel" and "Not now"
+  // buttons: the pending action stays cancelled.
+  useBackButtonClose(!!gate, () => closeModelGate(false));
 
   const [showPicker, setShowPicker] = useState(false);
 
