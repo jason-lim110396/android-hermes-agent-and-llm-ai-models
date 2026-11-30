@@ -50,6 +50,25 @@ body {
   animation: spin-slow 8s linear infinite;
 }
 
+/* Oscilloscope monitor in Voice Studio: the bars animate in CSS instead of
+   asking React for a new Date.now() height on every render, which produced a
+   frozen random waveform and an impure render. */
+@keyframes oscilloscope-bar {
+  0%,
+  100% {
+    transform: scaleY(0.3);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.oscilloscope-bar {
+  transform-origin: center;
+  will-change: transform;
+  animation: oscilloscope-bar 900ms ease-in-out infinite;
+}
+
 [data-theme="amoled-black"] {
   --background: #000000 !important;
   background-color: #000000 !important;

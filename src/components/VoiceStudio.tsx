@@ -1872,14 +1872,22 @@ export default function VoiceStudio() {
               <div className="h-10 w-full bg-zinc-900/90 rounded-lg border border-zinc-800/80 flex items-center justify-center overflow-hidden px-2 relative">
                 <div className="flex items-center gap-0.5 w-full h-full justify-between">
                   {Array.from({ length: 32 }).map((_, i) => {
+                    // Deterministic resting shape: no Date.now() in render, so
+                    // the same render always yields the same bars. The live
+                    // movement comes from the CSS animation and its stagger.
                     const heightPercent = isAuditioningVocoder
-                      ? Math.sin((i / 32) * Math.PI * 4 + Date.now() / 150) * 40 + 50
+                      ? 40 + Math.sin((i / 32) * Math.PI * 4) * 35
                       : 15;
                     return (
                       <div
                         key={i}
-                        style={{ height: `${heightPercent}%` }}
-                        className={`w-1 rounded-full transition-all duration-75 ${
+                        style={{
+                          height: `${heightPercent}%`,
+                          animationDelay: isAuditioningVocoder ? `${(i % 8) * 80}ms` : undefined,
+                        }}
+                        className={`w-1 rounded-full transition-colors duration-150 ${
+                          isAuditioningVocoder ? 'oscilloscope-bar ' : ''
+                        }${
                           isAuditioningVocoder
                             ? i % 2 === 0
                               ? 'bg-violet-400 shadow-sm shadow-violet-500'
