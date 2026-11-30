@@ -73,6 +73,8 @@ interface ErrorBoundaryProps {
 
 interface ErrorBoundaryState {
   hasError: boolean;
+  errorRecovery: boolean;
+  stateRestoration: boolean;
   crashRecovery: boolean;
   errorMessage: string;
   isRepeatCrash: boolean;
@@ -89,6 +91,8 @@ export default class ErrorBoundary extends React.Component<ErrorBoundaryProps, E
     super(props);
     this.state = {
       hasError: false,
+      errorRecovery: true,
+      stateRestoration: true,
       errorMessage: '',
       crashRecovery: true,
       isRepeatCrash: false,
