@@ -1017,6 +1017,8 @@ export default function ChatView() {
   const [isComposerFocused, setIsComposerFocused] = useState(false);
   const [logLevel, setLogLevel] = useState<'debug'|'info'|'warn'|'error'>('info');
   const [remoteSink, setRemoteSink] = useState<boolean>(false);
+  const [perfMarks, setPerfMarks] = useState<boolean>(true);
+  const [webVitals, setWebVitals] = useState<boolean>(true);
   const [memoizedComponents, setMemoizedComponents] = useState<boolean>(true);
   const [useCallbackOpt, setUseCallbackOpt] = useState<boolean>(true);
   const [suspenseBoundaries, setSuspenseBoundaries] = useState<boolean>(true);
