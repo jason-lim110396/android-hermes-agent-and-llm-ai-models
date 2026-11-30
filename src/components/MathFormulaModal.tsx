@@ -8,10 +8,8 @@ import {
   Download,
   Copy,
   Check,
-  Send,
   Sparkles,
   BookOpen,
-  RefreshCw,
   Sigma,
 } from 'lucide-react';
 import { useAppStore } from '@/appStore';

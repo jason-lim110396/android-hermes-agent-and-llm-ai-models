@@ -9,7 +9,6 @@ import {
   CheckCircle2,
   Cpu,
   HardDrive,
-  Bot,
   Zap,
   Trash2,
   AlertTriangle,
@@ -19,24 +18,19 @@ import {
   Layers,
   Octagon,
   ShieldCheck,
-  ShieldAlert,
   MessageSquare,
   Image as ImageIcon,
   X,
   RefreshCw,
   Wifi,
   WifiOff,
-  Activity,
-  ArrowDownCircle,
   Play,
-  Pause,
   ChevronDown,
 } from 'lucide-react';
 import { AVAILABLE_MODELS, ModelSpec } from '@/models';
 import { useAppStore } from '@/appStore';
 import { startVisibleInterval } from '@/utils/visibleInterval';
 import {
-  isLowMemory,
   getMemoryTelemetry,
   evaluateModelMemorySafety,
   triggerMemoryCleanupHint,

@@ -14,11 +14,7 @@ import {
   Check,
   Eye,
   Edit3,
-  Tag,
-  Clock,
   Send,
-  BookOpen,
-  ArrowRight,
 } from 'lucide-react';
 import { useBackButtonClose } from '@/utils/backButton';
 

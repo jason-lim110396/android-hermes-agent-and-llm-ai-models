@@ -22,7 +22,6 @@ import {
   Sparkles,
   RefreshCw,
   Clock,
-  Filter,
 } from 'lucide-react';
 import { useBackButtonClose } from '@/utils/backButton';
 

@@ -15,9 +15,6 @@ import {
   X,
   Send,
   MessageSquare,
-  HelpCircle,
-  ChevronDown,
-  ChevronUp,
 } from 'lucide-react';
 import { useAppStore } from '@/appStore';
 import { triggerHaptic } from '@/utils/haptics';

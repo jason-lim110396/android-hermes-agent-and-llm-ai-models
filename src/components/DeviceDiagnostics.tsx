@@ -9,7 +9,6 @@ import {
   CheckCircle2,
   RefreshCw,
   Sparkles,
-  Smartphone,
   Gauge,
   Info,
   ShieldAlert,
@@ -22,8 +21,6 @@ import {
   X,
   Flame,
   Compass,
-  ShieldCheck,
-  SlidersHorizontal,
   AlertTriangle,
   Bell,
   Award,
@@ -48,9 +45,6 @@ import {
 import {
   setThermalGovernor,
   updateThermalTelemetry,
-  getThermalTelemetry,
-  type ThermalGovernorMode,
-  type ThermalState,
 } from '@/utils/thermalGuard';
 import {
   getStorageQuotaReport,

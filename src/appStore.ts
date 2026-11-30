@@ -1,12 +1,11 @@
 import { create } from 'zustand';
-import { cancelSpeech, hasSpeechSynthesis, onSpeakingChange, speakGuarded, createSpeechUtterance } from './utils/speechGuard';
-import { AVAILABLE_MODELS, ModelSpec } from './models';
+import { cancelSpeech, onSpeakingChange, speakGuarded, createSpeechUtterance } from './utils/speechGuard';
+import { AVAILABLE_MODELS } from './models';
 import { DeviceHardwareProfile, profileMobileHardware } from './deviceProfiler';
 import { AgentStep, AGENT_TOOLS } from './agentTools';
 import {
   callRealLLMInference,
   callVisionInference,
-  getOrInitWebLLMEngine,
   downloadModelWeightsOnly,
   isModelCached,
   deleteModelFromCache,
@@ -18,14 +17,11 @@ import {
 } from './inferenceEngine';
 import { abortActiveCpuDownloads } from './wasmInferenceEngine';
 import {
-  clearPendingPersist,
   clearPersistedSessions,
-  getSessionVaultStats,
   loadPersistedSessions,
   loadPersistedSessionsFromIdb,
   reconcileSessionWithIdb,
   schedulePersistSessions,
-  SessionVaultStats,
 } from './utils/sessionPersistence';
 import {
   clearEndpointCooldown,
