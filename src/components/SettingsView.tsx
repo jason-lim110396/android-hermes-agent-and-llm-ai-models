@@ -158,6 +158,8 @@ export default function SettingsView() {
   const [newEndpoint, setNewEndpoint] = useState('');
   const [sessionBackup, setSessionBackup] = useState<boolean>(false);
   const [importFromFile, setImportFromFile] = useState<boolean>(false);
+  const [language, setLanguage] = useState<string>('en');
+  const [localePersistence, setLocalePersistence] = useState<boolean>(true);
   const [keyboardShortcuts, setKeyboardShortcuts] = useState<boolean>(true);
   const [fontScale, setFontScale] = useState<number>(1);
   const [reducedMotion, setReducedMotion] = useState<boolean>(false);
