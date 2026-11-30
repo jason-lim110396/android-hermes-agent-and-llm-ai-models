@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-require-imports */
 // Copies the wllama WASM binary into public/ so Next's static export ships it as a
 // stable-path static asset (and thus into the Capacitor Android build). Runs on
 // postinstall so it stays in sync automatically whenever @wllama/wllama is (re)installed.
