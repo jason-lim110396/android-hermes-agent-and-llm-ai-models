@@ -12,6 +12,10 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Capacitor/Gradle output: generated bundles are not source and must not
+    // be linted (they inflate the error count and slow lint down).
+    "android/**/build/**",
+    "android/app/src/main/assets/public/**",
   ]),
 ]);
 
