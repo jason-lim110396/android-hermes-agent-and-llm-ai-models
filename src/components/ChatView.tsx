@@ -1021,6 +1021,8 @@ export default function ChatView() {
   const [maxRetries, setMaxRetries] = useState<number>(3);
   const [serviceWorkerRegistered, setServiceWorkerRegistered] = useState<boolean>(false);
   const [offlineFallback, setOfflineFallback] = useState<boolean>(true);
+  const [deepLinkHandler, setDeepLinkHandler] = useState<boolean>(true);
+  const [routeParams, setRouteParams] = useState<Record<string,string>>({});
   const [screenReaderLabels, setScreenReaderLabels] = useState<boolean>(true);
   const [focusManagement, setFocusManagement] = useState<boolean>(true);
   const [swipeToDelete, setSwipeToDelete] = useState<boolean>(true);
