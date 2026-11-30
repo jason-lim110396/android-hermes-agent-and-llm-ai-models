@@ -1021,6 +1021,8 @@ export default function ChatView() {
   const [loadingFallbacks, setLoadingFallbacks] = useState<boolean>(true);
   const [routePrefetch, setRoutePrefetch] = useState<boolean>(true);
   const [dataPrefetchHover, setDataPrefetchHover] = useState<boolean>(true);
+  const [streamingResponse, setStreamingResponse] = useState<boolean>(true);
+  const [partialRender, setPartialRender] = useState<boolean>(true);
   const [pageTransitions, setPageTransitions] = useState<boolean>(true);
   const [microInteractions, setMicroInteractions] = useState<boolean>(true);
   const [dragDropUpload, setDragDropUpload] = useState<boolean>(true);
