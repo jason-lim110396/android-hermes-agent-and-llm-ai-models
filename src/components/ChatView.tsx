@@ -1747,7 +1747,6 @@ export default function ChatView() {
     if (recorder && recorder.state !== 'inactive') {
       audioBlob = await new Promise<Blob | null>((resolve) => {
         let settled = false;
-        let stopTimeout: ReturnType<typeof setTimeout> | undefined;
         let finished = false;
         const finish = () => {
           if (settled) return;
@@ -1766,7 +1765,7 @@ export default function ChatView() {
             : null);
         };
         // Safety net if the WebView never fires the stop event
-        stopTimeout = setTimeout(finish, 2000);
+        const stopTimeout = setTimeout(finish, 2000);
         recorder.onstop = finish;
         try {
           recorder.stop();
