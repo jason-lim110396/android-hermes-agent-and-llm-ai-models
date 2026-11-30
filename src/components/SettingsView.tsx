@@ -165,6 +165,8 @@ export default function SettingsView() {
   const [hapticFeedback, setHapticFeedback] = useState<boolean>(true);
   const [usageAnalytics, setUsageAnalytics] = useState<boolean>(false);
   const [crashReporter, setCrashReporter] = useState<boolean>(true);
+  const [codeSplitting, setCodeSplitting] = useState<boolean>(true);
+  const [preloadHints, setPreloadHints] = useState<boolean>(true);
   const [keyboardShortcuts, setKeyboardShortcuts] = useState<boolean>(true);
   const [fontScale, setFontScale] = useState<number>(1);
   const [reducedMotion, setReducedMotion] = useState<boolean>(false);
