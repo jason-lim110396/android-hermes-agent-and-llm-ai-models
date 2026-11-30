@@ -6,7 +6,6 @@ import {
   Layers,
   Cpu,
   Settings,
-  Sparkles,
   Octagon,
   Image as ImageIcon,
   Eye,

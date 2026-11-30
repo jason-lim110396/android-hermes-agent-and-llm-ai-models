@@ -11,8 +11,6 @@ import {
   Terminal,
   Eye,
   FileCode,
-  Sparkles,
-  Maximize2,
   Trash2,
 } from 'lucide-react';
 import { useBackButtonClose } from '@/utils/backButton';

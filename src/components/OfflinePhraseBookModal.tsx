@@ -10,10 +10,7 @@ import {
   Copy,
   Check,
   Search,
-  BookOpen,
   Star,
-  Mic,
-  ArrowRight,
   ChevronDown,
   Sparkles,
 } from 'lucide-react';

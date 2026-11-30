@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo, useRef } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   X,
   QrCode,
@@ -12,10 +12,8 @@ import {
   Copy,
   Check,
   Download,
-  Share2,
   Sparkles,
   Send,
-  Sliders,
   Palette,
   Eye,
   AlertTriangle,

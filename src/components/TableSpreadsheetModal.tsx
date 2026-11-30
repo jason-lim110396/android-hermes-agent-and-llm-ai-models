@@ -4,7 +4,6 @@ import { triggerHaptic } from '@/utils/haptics';
 import React, { useState, useEffect } from 'react';
 import {
   X,
-  Table as TableIcon,
   Download,
   Copy,
   Check,
@@ -12,8 +11,6 @@ import {
   Plus,
   Trash2,
   FileSpreadsheet,
-  Share2,
-  Edit2,
   Bot,
 } from 'lucide-react';
 import { useAppStore } from '@/appStore';

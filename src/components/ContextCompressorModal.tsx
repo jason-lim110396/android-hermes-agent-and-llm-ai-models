@@ -4,7 +4,6 @@ import { triggerHaptic } from '@/utils/haptics';
 import React, { useState, useMemo, useEffect } from 'react';
 import {
   X,
-  Layers,
   Sparkles,
   Pin,
   Trash2,
@@ -13,11 +12,8 @@ import {
   HardDrive,
   Cpu,
   Download,
-  Copy,
-  Check,
   RotateCcw,
   Sliders,
-  ShieldCheck,
   Minimize2,
 } from 'lucide-react';
 import { useAppStore, ChatMessage } from '@/appStore';

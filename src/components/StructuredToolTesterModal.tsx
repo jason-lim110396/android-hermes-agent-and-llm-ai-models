@@ -11,12 +11,8 @@ import {
   Send,
   Terminal,
   Code2,
-  CheckCircle2,
   Clock,
-  Sparkles,
-  FileCode,
   Download,
-  Plus,
 } from 'lucide-react';
 import { AGENT_TOOLS, AgentTool } from '@/agentTools';
 import { useAppStore } from '@/appStore';

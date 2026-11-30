@@ -12,10 +12,8 @@ import {
   Code2,
   Globe,
   FileCode,
-  Sliders,
-  CheckCircle2,
 } from 'lucide-react';
-import { ChatSession, ChatMessage } from '@/appStore';
+import { ChatSession } from '@/appStore';
 import { useBackButtonClose } from '@/utils/backButton';
 
 interface ExportDocumentModalProps {

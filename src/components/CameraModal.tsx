@@ -16,10 +16,7 @@ import {
   Crosshair,
   Grid3X3,
   Layers,
-  ShieldCheck,
   Film,
-  Play,
-  FastForward,
   Star,
   Activity,
 } from 'lucide-react';
