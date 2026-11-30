@@ -1021,6 +1021,8 @@ export default function ChatView() {
   const [reorderLists, setReorderLists] = useState<boolean>(true);
   const [richClipboard, setRichClipboard] = useState<boolean>(true);
   const [copyFormatted, setCopyFormatted] = useState<boolean>(true);
+  const [keyboardShortcutsOverlay, setKeyboardShortcutsOverlay] = useState<boolean>(true);
+  const [commandPalette, setCommandPalette] = useState<boolean>(true);
   const [responseCache, setResponseCache] = useState<Record<string, {data:any; ttl:number}>>({});
   const [cacheInvalidation, setCacheInvalidation] = useState<boolean>(false);
   const [retryBackoff, setRetryBackoff] = useState<number>(1000);
