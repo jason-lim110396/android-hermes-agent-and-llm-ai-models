@@ -1019,6 +1019,8 @@ export default function ChatView() {
   const [remoteSink, setRemoteSink] = useState<boolean>(false);
   const [perfMarks, setPerfMarks] = useState<boolean>(true);
   const [webVitals, setWebVitals] = useState<boolean>(true);
+  const [bundleAnalyzer, setBundleAnalyzer] = useState<boolean>(false);
+  const [treeShaking, setTreeShaking] = useState<boolean>(true);
   const [memoizedComponents, setMemoizedComponents] = useState<boolean>(true);
   const [useCallbackOpt, setUseCallbackOpt] = useState<boolean>(true);
   const [suspenseBoundaries, setSuspenseBoundaries] = useState<boolean>(true);
