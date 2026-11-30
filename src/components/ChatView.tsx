@@ -470,6 +470,10 @@ export default function ChatView() {
     setInputVal((prev) => (prev.trim() ? prev : storedDraft));
   }, []);
 
+  // True after a share landed in the composer, until the user dismisses the
+  // "review and send" hint above it.
+  const [sharedDraftHint, setSharedDraftHint] = useState(false);
+
   // Switching conversation swaps the composer text with it: a prompt started
   // in one chat must never follow the user into another, and coming back
   // restores what was typed there. The outgoing text is parked under its own
@@ -541,9 +545,6 @@ export default function ChatView() {
     };
   }, []);
 
-  // True after a share landed in the composer, until the user dismisses the
-  // "review and send" hint above it.
-  const [sharedDraftHint, setSharedDraftHint] = useState(false);
   const [isCameraOpen, setIsCameraOpen] = useState(false);
   const [isFabOpen, setIsFabOpen] = useState(false);
   // "More tools" dropdown for the Row-2 secondary actions (decluttering PR:
@@ -603,6 +604,12 @@ export default function ChatView() {
     return () => cancelAnimationFrame(frame);
   }, [pendingComposerText, setPendingComposerText]);
 
+  // Honest feedback when a picked file cannot be read (e.g. the file was moved
+  // by another app, a virtual document URI, or a low-memory read failure).
+  // Without this the picker clears and the file is silently skipped, so the
+  // user thinks it is attached and sends a prompt with no document.
+  const [uploadError, setUploadError] = useState<string | null>(null);
+
   // Share-sheet photo: a Gallery share becomes an unsent attachment on the
   // composer, right next to the text draft path above. Nothing is sent here -
   // the user still chooses the photo's prompt and presses send. The store copy
@@ -649,11 +656,6 @@ export default function ChatView() {
   // it during render made the client message bar differ from the server HTML.
   const [canShareReply, setCanShareReply] = useState(false);
   const [activeFallbackTooltipId, setActiveFallbackTooltipId] = useState<string | null>(null);
-  // Honest feedback when a picked file cannot be read (e.g. the file was moved
-  // by another app, a virtual document URI, or a low-memory read failure).
-  // Without this the picker clears and the file is silently skipped, so the
-  // user thinks it is attached and sends a prompt with no document.
-  const [uploadError, setUploadError] = useState<string | null>(null);
   const [thermalTelemetry, setThermalTelemetry] = useState<ThermalTelemetry>(() => getThermalTelemetry());
 
   // Persisted bookmark ids are applied after mount. Reading localStorage in

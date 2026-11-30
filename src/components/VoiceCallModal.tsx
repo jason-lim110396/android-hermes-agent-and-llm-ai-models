@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   PhoneOff,
   Mic,
@@ -97,11 +97,6 @@ export default function VoiceCallModal({ isOpen, onClose }: VoiceCallModalProps)
   // Native recognizer on the installed app, Web Speech API on desktop.
   const hasSpeechRecognition = hasSpeechInput();
 
-  // Android hardware back button handler
-  useBackButtonClose(isOpen, () => {
-    handleEndCall();
-  });
-
   // Call duration counter
   useEffect(() => {
     if (!isOpen) {
@@ -120,72 +115,8 @@ export default function VoiceCallModal({ isOpen, onClose }: VoiceCallModalProps)
     return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
   };
 
-  // Subscribe to speech synthesis state changes
-  useEffect(() => {
-    if (!isOpen) return;
-    const unsub = onSpeakingChange((active) => {
-      if (!isOpenRef.current) return;
-      if (active) {
-        setCallState('speaking');
-      } else if (!isGeneratingRef.current) {
-        // Assistant finished speaking: resume hands-free listening
-        setCallState('listening');
-        if (!isMutedRef.current && hasSpeechRecognition) {
-          startRecognitionSafe();
-        }
-      }
-    });
-    return () => unsub();
-  }, [isOpen, hasSpeechRecognition]);
-
-  // Clean text for speech synthesis (strip markdown, asterisks, code blocks)
-  const cleanTextForTts = (raw: string): string => {
-    return raw
-      .replace(/```[\s\S]*?```/g, ' [code block omitted] ')
-      .replace(/`([^`]+)`/g, '$1')
-      .replace(/[*_#~>\[\]]/g, '')
-      .replace(/https?:\/\/\S+/g, 'link')
-      .trim();
-  };
-
-  // Watch for assistant's generated response to speak it
-  const prevGeneratingRef = useRef(isGenerating);
-  useEffect(() => {
-    if (!isOpen) return;
-
-    if (prevGeneratingRef.current && !isGenerating) {
-      // Generation just completed: read latest assistant message
-      const activeSession = chatSessions[activeChatSessionId];
-      if (activeSession && activeSession.messages && activeSession.messages.length > 0) {
-        const lastMsg = activeSession.messages[activeSession.messages.length - 1];
-        if (lastMsg && lastMsg.role === 'assistant') {
-          const spoken = cleanTextForTts(lastMsg.content);
-          setAssistantText(spoken);
-          if (spoken.length > 0) {
-            setCallState('speaking');
-            const chunk = spoken.slice(0, 500);
-            const utterance = createSpeechUtterance(chunk);
-            if (utterance) {
-              utterance.lang = 'en-US';
-              utterance.volume = 1.0;
-            }
-            speakGuarded(utterance, chunk);
-          } else {
-            setCallState('listening');
-            if (hasSpeechRecognition) {
-              startRecognitionSafe();
-            }
-          }
-        }
-      }
-    } else if (!prevGeneratingRef.current && isGenerating) {
-      setCallState('thinking');
-    }
-    prevGeneratingRef.current = isGenerating;
-  }, [isGenerating, isOpen, chatSessions, activeChatSessionId, hasSpeechRecognition]);
-
   // Start or restart speech recognition safely
-  const startRecognitionSafe = useCallback(() => {
+  function startRecognitionSafe() {
     if (!hasSpeechRecognition) return;
     if (typeof window === 'undefined' || !isOpenRef.current) return;
     if (isMutedRef.current) return;
@@ -294,7 +225,71 @@ export default function VoiceCallModal({ isOpen, onClose }: VoiceCallModalProps)
         }
       }
     });
-  }, []);
+  }
+  // Subscribe to speech synthesis state changes
+  useEffect(() => {
+    if (!isOpen) return;
+    const unsub = onSpeakingChange((active) => {
+      if (!isOpenRef.current) return;
+      if (active) {
+        setCallState('speaking');
+      } else if (!isGeneratingRef.current) {
+        // Assistant finished speaking: resume hands-free listening
+        setCallState('listening');
+        if (!isMutedRef.current && hasSpeechRecognition) {
+          startRecognitionSafe();
+        }
+      }
+    });
+    return () => unsub();
+  }, [isOpen, hasSpeechRecognition]);
+
+  // Clean text for speech synthesis (strip markdown, asterisks, code blocks)
+  const cleanTextForTts = (raw: string): string => {
+    return raw
+      .replace(/```[\s\S]*?```/g, ' [code block omitted] ')
+      .replace(/`([^`]+)`/g, '$1')
+      .replace(/[*_#~>\[\]]/g, '')
+      .replace(/https?:\/\/\S+/g, 'link')
+      .trim();
+  };
+
+  // Watch for assistant's generated response to speak it
+  const prevGeneratingRef = useRef(isGenerating);
+  useEffect(() => {
+    if (!isOpen) return;
+
+    if (prevGeneratingRef.current && !isGenerating) {
+      // Generation just completed: read latest assistant message
+      const activeSession = chatSessions[activeChatSessionId];
+      if (activeSession && activeSession.messages && activeSession.messages.length > 0) {
+        const lastMsg = activeSession.messages[activeSession.messages.length - 1];
+        if (lastMsg && lastMsg.role === 'assistant') {
+          const spoken = cleanTextForTts(lastMsg.content);
+          setAssistantText(spoken);
+          if (spoken.length > 0) {
+            setCallState('speaking');
+            const chunk = spoken.slice(0, 500);
+            const utterance = createSpeechUtterance(chunk);
+            if (utterance) {
+              utterance.lang = 'en-US';
+              utterance.volume = 1.0;
+            }
+            speakGuarded(utterance, chunk);
+          } else {
+            setCallState('listening');
+            if (hasSpeechRecognition) {
+              startRecognitionSafe();
+            }
+          }
+        }
+      }
+    } else if (!prevGeneratingRef.current && isGenerating) {
+      setCallState('thinking');
+    }
+    prevGeneratingRef.current = isGenerating;
+  }, [isGenerating, isOpen, chatSessions, activeChatSessionId, hasSpeechRecognition]);
+
 
   // Initial connect when modal opens
   useEffect(() => {
@@ -418,6 +413,11 @@ export default function VoiceCallModal({ isOpen, onClose }: VoiceCallModalProps)
     cancelSpeech();
     onClose();
   };
+
+  // Android hardware back button handler
+  useBackButtonClose(isOpen, () => {
+    handleEndCall();
+  });
 
   // Orb tap: re-arm the recognizer, or offer text input when voice is
   // unavailable. It never records audio that can never become text.
