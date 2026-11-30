@@ -1017,6 +1017,8 @@ export default function ChatView() {
   const [isComposerFocused, setIsComposerFocused] = useState(false);
   const [responseCache, setResponseCache] = useState<Record<string, {data:any; ttl:number}>>({});
   const [cacheInvalidation, setCacheInvalidation] = useState<boolean>(false);
+  const [retryBackoff, setRetryBackoff] = useState<number>(1000);
+  const [maxRetries, setMaxRetries] = useState<number>(3);
   const [screenReaderLabels, setScreenReaderLabels] = useState<boolean>(true);
   const [focusManagement, setFocusManagement] = useState<boolean>(true);
   const [swipeToDelete, setSwipeToDelete] = useState<boolean>(true);
