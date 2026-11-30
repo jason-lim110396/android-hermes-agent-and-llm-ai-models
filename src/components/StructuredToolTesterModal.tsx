@@ -1,7 +1,7 @@
 'use client';
 
 import { triggerHaptic } from '@/utils/haptics';
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   Wrench,
   X,
@@ -36,9 +36,12 @@ export default function StructuredToolTesterModal({ isOpen, onClose }: Structure
   const [selectedToolIndex, setSelectedToolIndex] = useState(0);
   // Live mirror of the selection for async handlers: state captured in a
   // closure never changes, so comparing it to the run's start index is a
-  // no-op. A ref updated during render holds the CURRENT pill instead.
+  // no-op. The ref is synced in an effect, so it holds the CURRENT pill by the
+  // time a tap handler runs, and is never written during render.
   const selectedToolIndexRef = useRef(0);
-  selectedToolIndexRef.current = selectedToolIndex;
+  useEffect(() => {
+    selectedToolIndexRef.current = selectedToolIndex;
+  }, [selectedToolIndex]);
   const [paramInputs, setParamInputs] = useState<Record<string, string>>({
     query: 'Hermes 3 on-device WebGPU benchmark',
     code: 'Math.sqrt(144) * Math.PI',

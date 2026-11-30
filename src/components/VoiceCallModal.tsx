@@ -85,14 +85,14 @@ export default function VoiceCallModal({ isOpen, onClose }: VoiceCallModalProps)
   const turnPendingRef = useRef(false);
   const handleCommitUserSpeechRef = useRef<(text: string) => Promise<void>>(async () => {});
   const isMutedRef = useRef(isMuted);
-  isMutedRef.current = isMuted;
 
   useEffect(() => {
     isOpenRef.current = isOpen;
     isGeneratingRef.current = isGenerating;
     isSpeakingRef.current = isSpeaking;
     userSpeechDraftRef.current = userSpeechDraft;
-  }, [isOpen, isGenerating, isSpeaking, userSpeechDraft]);
+    isMutedRef.current = isMuted;
+  }, [isOpen, isGenerating, isSpeaking, userSpeechDraft, isMuted]);
 
   // Native recognizer on the installed app, Web Speech API on desktop.
   const hasSpeechRecognition = hasSpeechInput();
