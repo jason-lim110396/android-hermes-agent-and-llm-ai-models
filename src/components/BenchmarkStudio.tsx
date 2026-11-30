@@ -53,7 +53,6 @@ export default function BenchmarkStudio() {
   const hardwareProfile = useAppStore((s) => s.hardwareProfile);
   const [isRunning, setIsRunning] = useState(false);
   const [progress, setProgress] = useState(0);
-  const [exportBenchmarkReport, setExportBenchmarkReport] = useState(false);
   const [testStage, setTestStage] = useState('');
   const [result, setResult] = useState<BenchmarkResult | null>(null);
   const [benchmarkHistory, setBenchmarkHistory] = useState<BenchmarkResult[]>(() => {

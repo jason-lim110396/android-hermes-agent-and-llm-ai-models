@@ -39,7 +39,6 @@ export default function ExportDocumentModal({
   const [includeThinking, setIncludeThinking] = useState(true);
   const [includeAgentSteps, setIncludeAgentSteps] = useState(true);
   const [exportFormat, setExportFormat] = useState<string>('md');
-  const [templateId, setTemplateId] = useState<string | null>(null);
   const [includeTimestamps, setIncludeTimestamps] = useState(true);
   const [copied, setCopied] = useState(false);
   const [shared, setShared] = useState(false);

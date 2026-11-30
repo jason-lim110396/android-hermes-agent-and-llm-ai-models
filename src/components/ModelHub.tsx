@@ -78,20 +78,7 @@ export default function ModelHub() {
   const checkCacheStatus = useAppStore((s) => s.checkCacheStatus);
 
   const [selectedFamily, setSelectedFamily] = useState<'all' | 'downloaded' | 'recommended' | 'text' | 'vision' | 'image' | 'voice' | 'embedding'>('all');
-  const [downloadManager, setDownloadManager] = useState<Record<string, number>>({});
-  const [diskSpaceUsage, setDiskSpaceUsage] = useState<number>(0);
-  const [loraFineTune, setLoraFineTune] = useState<boolean>(false);
-  const [quantBenchmark, setQuantBenchmark] = useState<boolean>(false);
-  const [quantizationSelector, setQuantizationSelector] = useState<string>('q4');
-  const [memoryUsageDisplay, setMemoryUsageDisplay] = useState<boolean>(true);
-  const [compareModels, setCompareModels] = useState<string[]>([]);
-  const [ramUsageDisplay, setRamUsageDisplay] = useState<boolean>(true);
-  const [sizeFilter, setSizeFilter] = useState<'all'|'small'|'medium'|'large'>('all');
-  const [sortByPerformance, setSortByPerformance] = useState<boolean>(false);
-  const [offlineMode, setOfflineMode] = useState<boolean>(false);
-  const [benchmarkTps, setBenchmarkTps] = useState<number | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [downloadProgress, setDownloadProgress] = useState<Record<string, number>>({});
   const [showCompareModal, setShowCompareModal] = useState(false);
   const [compareCategory, setCompareCategory] = useState<'all' | 'text' | 'vision' | 'image' | 'voice' | 'embedding'>('all');
   const [compareViewMode, setCompareViewMode] = useState<'cards' | 'table'>('cards');
