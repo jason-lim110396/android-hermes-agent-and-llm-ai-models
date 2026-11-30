@@ -1023,6 +1023,8 @@ export default function ChatView() {
   const [copyFormatted, setCopyFormatted] = useState<boolean>(true);
   const [keyboardShortcutsOverlay, setKeyboardShortcutsOverlay] = useState<boolean>(true);
   const [commandPalette, setCommandPalette] = useState<boolean>(true);
+  const [focusTrapModals, setFocusTrapModals] = useState<boolean>(true);
+  const [skipToContent, setSkipToContent] = useState<boolean>(true);
   const [responseCache, setResponseCache] = useState<Record<string, {data:any; ttl:number}>>({});
   const [cacheInvalidation, setCacheInvalidation] = useState<boolean>(false);
   const [retryBackoff, setRetryBackoff] = useState<number>(1000);
