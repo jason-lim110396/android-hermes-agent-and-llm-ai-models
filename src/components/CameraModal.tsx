@@ -96,6 +96,70 @@ export default function CameraModal({ isOpen, onClose, onCapture }: CameraModalP
     };
   }, [isOpen]);
 
+  const stopCamera = () => {
+    generationRef.current += 1;
+    const activeStream = streamRef.current;
+    if (activeStream) {
+      activeStream.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+      setStream(null);
+    }
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
+  };
+
+  const startCamera = async (facing: 'environment' | 'user') => {
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices) return;
+    // A successful Retry must clear the error screen that unmounted the
+    // <video> element - without this the camera streams with no preview,
+    // stuck behind the stale error, and every further Retry stacks another
+    // live stream.
+    setErrorMsg(null);
+    setPermissionDenied(false);
+    stopCamera();
+    const token = ++generationRef.current;
+    try {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        setErrorMsg('Camera API not accessible on this device.');
+        return;
+      }
+      const mediaStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: facing, width: { ideal: 1920 }, height: { ideal: 1080 } },
+        audio: false,
+      });
+      if (token !== generationRef.current) {
+        // Superseded by a newer start or by modal close: release this stream inline.
+        mediaStream.getTracks().forEach((t) => t.stop());
+        return;
+      }
+      setStream(mediaStream);
+      streamRef.current = mediaStream;
+      if (videoRef.current) {
+        videoRef.current.srcObject = mediaStream;
+      }
+
+      // Check for torch capability
+      const track = mediaStream.getVideoTracks()[0];
+      if (track && typeof track.getCapabilities === 'function') {
+        const capabilities = track.getCapabilities() as { torch?: boolean };
+        setHasTorch(Boolean(capabilities?.torch));
+      } else {
+        setHasTorch(false);
+      }
+    } catch (err: unknown) {
+      if (isPermissionDeniedError(err)) {
+        // The native dialog already fired at this moment of use; a denial
+        // here means Android will no longer re-show it. Name the state and
+        // offer the settings page instead of a generic "unavailable".
+        setPermissionDenied(true);
+        setErrorMsg('Camera permission is denied.');
+        return;
+      }
+      setErrorMsg(`Camera unavailable: ${(err as Error).message}`);
+    }
+  };
+
   useEffect(() => {
     if (isOpen) {
       wasStreamingBeforeHiddenRef.current = false;
@@ -159,57 +223,6 @@ export default function CameraModal({ isOpen, onClose, onCapture }: CameraModalP
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, facingMode]);
 
-  const startCamera = async (facing: 'environment' | 'user') => {
-    if (typeof navigator === 'undefined' || !navigator.mediaDevices) return;
-    // A successful Retry must clear the error screen that unmounted the
-    // <video> element - without this the camera streams with no preview,
-    // stuck behind the stale error, and every further Retry stacks another
-    // live stream.
-    setErrorMsg(null);
-    setPermissionDenied(false);
-    stopCamera();
-    const token = ++generationRef.current;
-    try {
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        setErrorMsg('Camera API not accessible on this device.');
-        return;
-      }
-      const mediaStream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: facing, width: { ideal: 1920 }, height: { ideal: 1080 } },
-        audio: false,
-      });
-      if (token !== generationRef.current) {
-        // Superseded by a newer start or by modal close: release this stream inline.
-        mediaStream.getTracks().forEach((t) => t.stop());
-        return;
-      }
-      setStream(mediaStream);
-      streamRef.current = mediaStream;
-      if (videoRef.current) {
-        videoRef.current.srcObject = mediaStream;
-      }
-
-      // Check for torch capability
-      const track = mediaStream.getVideoTracks()[0];
-      if (track && typeof track.getCapabilities === 'function') {
-        const capabilities = track.getCapabilities() as { torch?: boolean };
-        setHasTorch(Boolean(capabilities?.torch));
-      } else {
-        setHasTorch(false);
-      }
-    } catch (err: unknown) {
-      if (isPermissionDeniedError(err)) {
-        // The native dialog already fired at this moment of use; a denial
-        // here means Android will no longer re-show it. Name the state and
-        // offer the settings page instead of a generic "unavailable".
-        setPermissionDenied(true);
-        setErrorMsg('Camera permission is denied.');
-        return;
-      }
-      setErrorMsg(`Camera unavailable: ${(err as Error).message}`);
-    }
-  };
-
   const toggleTorch = async () => {
     if (!stream) return;
     const track = stream.getVideoTracks()[0];
@@ -228,19 +241,6 @@ export default function CameraModal({ isOpen, onClose, onCapture }: CameraModalP
   const toggleFacingMode = () => {
     triggerHaptic(30);
     setFacingMode((prev) => (prev === 'environment' ? 'user' : 'environment'));
-  };
-
-  const stopCamera = () => {
-    generationRef.current += 1;
-    const activeStream = streamRef.current;
-    if (activeStream) {
-      activeStream.getTracks().forEach((t) => t.stop());
-      streamRef.current = null;
-      setStream(null);
-    }
-    if (videoRef.current) {
-      videoRef.current.srcObject = null;
-    }
   };
 
   const takeSnapshot = () => {
