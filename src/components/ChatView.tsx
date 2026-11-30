@@ -1023,6 +1023,8 @@ export default function ChatView() {
   const [offlineFallback, setOfflineFallback] = useState<boolean>(true);
   const [deepLinkHandler, setDeepLinkHandler] = useState<boolean>(true);
   const [routeParams, setRouteParams] = useState<Record<string,string>>({});
+  const [webShareEnabled, setWebShareEnabled] = useState<boolean>(true);
+  const [shareTarget, setShareTarget] = useState<boolean>(true);
   const [screenReaderLabels, setScreenReaderLabels] = useState<boolean>(true);
   const [focusManagement, setFocusManagement] = useState<boolean>(true);
   const [swipeToDelete, setSwipeToDelete] = useState<boolean>(true);
