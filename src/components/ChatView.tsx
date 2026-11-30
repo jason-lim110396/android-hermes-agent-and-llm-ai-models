@@ -1017,6 +1017,8 @@ export default function ChatView() {
   const [isComposerFocused, setIsComposerFocused] = useState(false);
   const [screenReaderLabels, setScreenReaderLabels] = useState<boolean>(true);
   const [focusManagement, setFocusManagement] = useState<boolean>(true);
+  const [swipeToDelete, setSwipeToDelete] = useState<boolean>(true);
+  const [pullToRefresh, setPullToRefresh] = useState<boolean>(true);
   const [lazyLoadHeavy, setLazyLoadHeavy] = useState<boolean>(true);
   const [virtualizedList, setVirtualizedList] = useState<boolean>(true);
   const [offlineQueue, setOfflineQueue] = useState<any[]>([]);
