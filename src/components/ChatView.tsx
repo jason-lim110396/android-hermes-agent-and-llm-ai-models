@@ -2861,8 +2861,8 @@ export default function ChatView() {
 
                 {hardwareProfile && !hardwareProfile.hasWebGpu && currentModel?.engine !== 'cpu-wasm' && (
                   <div className="bg-rose-950/40 border border-rose-800/60 rounded-xl p-3 text-left text-[11px] text-rose-300 leading-relaxed w-full">
-                    <strong>WebGPU not detected.</strong> This model needs WebGPU and won't run on this device. Switch to a <strong>CPU Universal</strong> model
-                    (e.g. SmolLM2/Qwen/Llama "CPU") in the model picker above instead — those run on pure CPU and work regardless of WebGPU support.
+                    <strong>WebGPU not detected.</strong> This model needs WebGPU and won&apos;t run on this device. Switch to a <strong>CPU Universal</strong> model
+                    (e.g. SmolLM2/Qwen/Llama &quot;CPU&quot;) in the model picker above instead — those run on pure CPU and work regardless of WebGPU support.
                   </div>
                 )}
 
