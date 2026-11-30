@@ -163,6 +163,8 @@ export default function SettingsView() {
   const [themeMode, setThemeMode] = useState<'dark'|'light'|'system'>('system');
   const [accentColor, setAccentColor] = useState<string>('#6366f1');
   const [hapticFeedback, setHapticFeedback] = useState<boolean>(true);
+  const [usageAnalytics, setUsageAnalytics] = useState<boolean>(false);
+  const [crashReporter, setCrashReporter] = useState<boolean>(true);
   const [keyboardShortcuts, setKeyboardShortcuts] = useState<boolean>(true);
   const [fontScale, setFontScale] = useState<number>(1);
   const [reducedMotion, setReducedMotion] = useState<boolean>(false);
