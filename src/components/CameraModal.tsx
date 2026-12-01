@@ -2,6 +2,8 @@
 
 import { triggerHaptic } from '@/utils/haptics';
 import React, { useRef, useState, useEffect } from 'react';
+  const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
+  const [isCapturing, setIsCapturing] = useState<boolean>(false);
 import {
   Camera,
   X,
