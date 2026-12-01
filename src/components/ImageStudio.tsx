@@ -69,33 +69,23 @@ const MAX_HISTORY_ITEMS = 5;
 
 export default function ImageStudio() {
   const selectedModelId = useAppStore((s) => s.selectedModelId);
-  const setSelectedModelId = useAppStore((s) => s.setSelectedModelId);
   const isGenerating = useAppStore((s) => s.isGenerating);
-  const setCurrentTab = useAppStore((s) => s.setCurrentTab);
-  const addAttachment = useAppStore((s) => s.addAttachment);
 
   const [activeSubTab, setActiveSubTab] = useState<'generate' | 'privacy'>('generate');
   const [prompt, setPrompt] = useState('');
   const [negativePrompt, setNegativePrompt] = useState('blurry, deformed, low quality, distorted, extra limbs');
   const [showNegative, setShowNegative] = useState(false);
   const [selectedStyle, setSelectedStyle] = useState<string>('cinematic');
-  const [aspectRatio, setAspectRatio] = useState<'1:1' | '16:9' | '9:16'>('1:1');
-  const [qualityMode, setQualityMode] = useState<'fast' | 'quality'>('fast');
   const [progressStatus, setProgressStatus] = useState<string>('');
-  const [progressPct, setProgressPct] = useState<number>(0);
   const [activeImage, setActiveImage] = useState<string | null>(null);
-  const [fullscreenImage, setFullscreenImage] = useState<string | null>(null);
-  const [history, setHistory] = useState<GeneratedHistoryItem[]>([]);
   const [localGenerating, setLocalGenerating] = useState(false);
   const [generationError, setGenerationError] = useState<string | null>(null);
   const [lastGenNotice, setLastGenNotice] = useState<string | null>(null);
-  const [lowMemoryMode, setLowMemoryMode] = useState<boolean>(false);
   const abortControllerRef = useRef<AbortController | null>(null);
 
   // Privacy Scrubber State
   const [scrubImage, setScrubImage] = useState<string | null>(null);
   const [scrubImageName, setScrubImageName] = useState<string>('');
-  const [hasExifGps, setHasExifGps] = useState<boolean>(true);
   const [isScrubbed, setIsScrubbed] = useState<boolean>(false);
   const scrubInputRef = useRef<HTMLInputElement>(null);
 
