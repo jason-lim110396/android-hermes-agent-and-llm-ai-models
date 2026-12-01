@@ -3,6 +3,8 @@
 
 import { triggerHaptic } from '@/utils/haptics';
 import React, { useState, useRef, useEffect } from 'react';
+  const [generatedImages, setGeneratedImages] = useState<any[]>([]);
+  const [isGenerating, setIsGenerating] = useState<boolean>(false);
 import {
   Sparkles,
   Download,
