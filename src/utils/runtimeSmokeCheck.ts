@@ -15,7 +15,7 @@ export async function runRuntimeSmokeChecks(): Promise<SmokeCheckResult> {
 
   let fetchOk = false;
   try {
-    const res = await fetch('https://1.1.1.1/cdn-cgi/trace', { mode: 'no-cors', cache: 'no-store' });
+    await fetch('https://1.1.1.1/cdn-cgi/trace', { mode: 'no-cors', cache: 'no-store' });
     fetchOk = true;
   } catch (_) {
     fetchOk = false;

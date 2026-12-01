@@ -51,7 +51,6 @@ const QUICK_CALL_PROMPTS = [
 ];
 
 export default function VoiceCallModal({ isOpen, onClose }: VoiceCallModalProps) {
-  const selectedModelId = useAppStore((s) => s.selectedModelId);
   const isGenerating = useAppStore((s) => s.isGenerating);
   const isSpeaking = useAppStore((s) => s.isSpeaking);
   const sendMessage = useAppStore((s) => s.sendMessage);
@@ -65,8 +64,6 @@ export default function VoiceCallModal({ isOpen, onClose }: VoiceCallModalProps)
   const [userSpeechDraft, setUserSpeechDraft] = useState('');
   const [assistantText, setAssistantText] = useState('');
   const [permissionError, setPermissionError] = useState<string | null>(null);
-  const [echoCancellation, setEchoCancellation] = useState<boolean>(true);
-  const [noiseSuppression, setNoiseSuppression] = useState<boolean>(true);
   const [showQuickInput, setShowQuickInput] = useState(false);
   const [manualInputText, setManualInputText] = useState('');
 
@@ -355,7 +352,7 @@ export default function VoiceCallModal({ isOpen, onClose }: VoiceCallModalProps)
 
     try {
       await sendMessage(text, { isLive: true });
-    } catch (e) {
+    } catch {
       setCallState('listening');
       if (hasSpeechRecognition) {
         startRecognitionSafe();
