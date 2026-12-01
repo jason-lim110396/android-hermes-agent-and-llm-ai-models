@@ -77,7 +77,6 @@ const TRANSLATION_LANGUAGES = [
 ];
 
 export default function VoiceStudio() {
-  const selectedModelId = useAppStore((s) => s.selectedModelId);
   const stopSpeaking = useAppStore((s) => s.stopSpeaking);
   const isSpeaking = useAppStore((s) => s.isSpeaking);
   const sendMessage = useAppStore((s) => s.sendMessage);
@@ -135,8 +134,6 @@ export default function VoiceStudio() {
   // Acoustic Noise Gate Threshold Visualizer & Calibration State
   const [isCalibratingGate, setIsCalibratingGate] = useState<boolean>(false);
   const [ambientFloorDb, setAmbientFloorDb] = useState<number>(-48);
-  const [gateAttackMs, setGateAttackMs] = useState<number>(15);
-  const [gateReleaseMs, setGateReleaseMs] = useState<number>(120);
   const [calibrationFeedback, setCalibrationFeedback] = useState<string | null>(null);
   const calibrationFeedbackTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -222,7 +219,6 @@ export default function VoiceStudio() {
   };
 
   // Audio Trimmer & Silence Cut State
-  const [trimmerAudioDuration, setTrimmerAudioDuration] = useState<number>(14.6);
   const [trimStartSec, setTrimStartSec] = useState<number>(0.8);
   const [trimEndSec, setTrimEndSec] = useState<number>(13.2);
   const [silenceThresholdDb, setSilenceThresholdDb] = useState<number>(-42);
