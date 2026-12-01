@@ -1,7 +1,8 @@
 // Memory guard helper for mobile inference and WebView stability.
+import { navigatorExtras, performanceWithMemory, windowWithGc } from '@/utils/browserGlobals';
 export function isLowMemory(): boolean {
   if (typeof navigator === 'undefined') return false;
-  const mem = (navigator as any).deviceMemory;
+  const mem = navigatorExtras().deviceMemory;
   return typeof mem === 'number' && mem <= 4;
 }
 
@@ -18,7 +19,7 @@ export interface HeapMemoryStats {
  */
 export function getHeapMemoryStats(): HeapMemoryStats | null {
   if (typeof window === 'undefined') return null;
-  const perf = (window.performance as any)?.memory;
+  const perf = performanceWithMemory().memory;
   if (!perf || typeof perf.usedJSHeapSize !== 'number' || typeof perf.jsHeapSizeLimit !== 'number') {
     return null;
   }
@@ -62,9 +63,8 @@ export interface MemoryTelemetry {
 export function getMemoryTelemetry(): MemoryTelemetry {
   const heap = getHeapMemoryStats();
   const lowMem = isLowMemory();
-  const devRam = typeof navigator !== 'undefined' && typeof (navigator as any).deviceMemory === 'number'
-    ? (navigator as any).deviceMemory
-    : null;
+  const detectedRam = typeof navigator !== 'undefined' ? navigatorExtras().deviceMemory : undefined;
+  const devRam = typeof detectedRam === 'number' ? detectedRam : null;
 
   let pressureLevel: MemoryPressureLevel = 'nominal';
   let recommendation = 'Memory levels nominal. Safe for on-device inference.';
@@ -102,7 +102,7 @@ export function evaluateModelMemorySafety(
   warning?: string;
   critical: boolean;
 } {
-  const effectiveRam = estimatedRamGB ?? (typeof navigator !== 'undefined' ? (navigator as any).deviceMemory : undefined);
+  const effectiveRam = estimatedRamGB ?? (typeof navigator !== 'undefined' ? navigatorExtras().deviceMemory : undefined);
   const heap = heapStats ?? getHeapMemoryStats();
 
   if (effectiveRam && effectiveRam < modelMinRamGB) {
@@ -141,9 +141,9 @@ export function triggerMemoryCleanupHint(): void {
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('hermes:memory-cleanup'));
     // If running in Chromium with --expose-gc enabled:
-    if (typeof (window as any).gc === 'function') {
+    if (typeof windowWithGc().gc === 'function') {
       try {
-        (window as any).gc();
+        windowWithGc().gc?.();
       } catch {
         // Ignore restricted gc calls
       }

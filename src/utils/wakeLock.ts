@@ -9,6 +9,8 @@
 // - User preference toggle persisted to localStorage ('hermes_wake_lock_enabled')
 // - Active state listener subscriptions
 
+import { navigatorExtras } from '@/utils/browserGlobals';
+
 type Sentinel = { released: boolean; release: () => Promise<void> };
 
 let activeSentinel: Sentinel | null = null;
@@ -67,7 +69,7 @@ async function requestLock(): Promise<void> {
   if (!isWakeLockSupported() || !userPrefEnabled || isBatterySaverActive) return;
   const thisRequest = ++requestId;
   try {
-    const granted: Sentinel = await (navigator as any).wakeLock.request('screen');
+    const granted: Sentinel = await navigatorExtras().wakeLock!.request('screen');
     if (thisRequest !== requestId || !holdDesired || !userPrefEnabled || isBatterySaverActive) {
       if (!granted.released) {
         try {
@@ -113,7 +115,7 @@ if (typeof window !== 'undefined') {
   if (typeof window !== 'undefined') window.addEventListener('visibilitychange', handleVisibility);
 
   if (typeof navigator !== 'undefined' && 'getBattery' in navigator) {
-    (navigator as any).getBattery().then((battery: any) => {
+    navigatorExtras().getBattery!().then((battery) => {
       const updateBattery = () => {
         isBatterySaverActive = battery.level <= 0.15 && !battery.charging;
         if (isBatterySaverActive && activeSentinel) {
@@ -121,8 +123,8 @@ if (typeof window !== 'undefined') {
         }
       };
       updateBattery();
-      if (typeof battery !== 'undefined') battery.addEventListener('levelchange', updateBattery);
-      if (typeof battery !== 'undefined') battery.addEventListener('chargingchange', updateBattery);
+      battery.addEventListener?.('levelchange', updateBattery);
+      battery.addEventListener?.('chargingchange', updateBattery);
     }).catch(() => {});
   }
 }
