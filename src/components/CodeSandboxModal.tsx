@@ -1,6 +1,8 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+  const [sandboxCode, setSandboxCode] = useState<string>('');
+  const [isRunning, setIsRunning] = useState<boolean>(false);
 import {
   X,
   Play,
