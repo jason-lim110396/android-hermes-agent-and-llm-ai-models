@@ -3,6 +3,8 @@
 import { triggerHaptic } from '@/utils/haptics';
 import { navigatorExtras } from '@/utils/browserGlobals';
 import React, { useState, useEffect } from 'react';
+  const [diagnostics, setDiagnostics] = useState<any[]>([]);
+  const [isScanning, setIsScanning] = useState<boolean>(false);
 import {
   Cpu,
   Zap,
