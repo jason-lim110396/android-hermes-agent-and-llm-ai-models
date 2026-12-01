@@ -1,6 +1,7 @@
 'use client';
 
 import { triggerHaptic } from '@/utils/haptics';
+import { navigatorExtras } from '@/utils/browserGlobals';
 import React, { useState, useEffect } from 'react';
 import {
   Cpu,
@@ -45,6 +46,7 @@ import {
 import {
   setThermalGovernor,
   updateThermalTelemetry,
+  type ThermalGovernorMode,
 } from '@/utils/thermalGuard';
 import {
   getStorageQuotaReport,
@@ -182,6 +184,16 @@ export default function DeviceDiagnostics() {
     }, 400);
   };
 
+  interface GpuAdapterLike {
+    limits?: {
+      maxBufferSize?: number;
+      maxStorageBufferBindingSize?: number;
+      maxComputeWorkgroupSizeX?: number;
+    };
+    features?: { has(name: string): boolean };
+    info?: { architecture?: string; description?: string };
+  }
+
   interface WebGpuLimitsData {
     maxBufferSizeMB: number | null;
     maxStorageBufferBindingMB: number | null;
@@ -194,7 +206,10 @@ export default function DeviceDiagnostics() {
 
   useEffect(() => {
     if (typeof navigator !== 'undefined' && 'gpu' in navigator) {
-      (navigator as any).gpu.requestAdapter().then((adapter: any) => {
+      const gpuNavigator = navigator as unknown as Navigator & {
+        gpu?: { requestAdapter(): Promise<GpuAdapterLike | null> };
+      };
+      gpuNavigator.gpu!.requestAdapter().then((adapter) => {
         if (!adapter) return;
         const limits = adapter.limits;
         const features = adapter.features;
@@ -435,14 +450,14 @@ export default function DeviceDiagnostics() {
   // Read battery if supported
   useEffect(() => {
     if (typeof navigator !== 'undefined' && 'getBattery' in navigator) {
-      (navigator as any).getBattery().then((battery: any) => {
+      navigatorExtras().getBattery!().then((battery) => {
         setBatteryLevel(Math.round(battery.level * 100));
         setIsCharging(battery.charging);
 
-        if (typeof battery !== 'undefined') battery.addEventListener('levelchange', () => {
+        battery.addEventListener?.('levelchange', () => {
           setBatteryLevel(Math.round(battery.level * 100));
         });
-        if (typeof battery !== 'undefined') battery.addEventListener('chargingchange', () => {
+        battery.addEventListener?.('chargingchange', () => {
           setIsCharging(battery.charging);
         });
       }).catch(() => {
@@ -1120,8 +1135,8 @@ export default function DeviceDiagnostics() {
                 <button
                   key={gov.id}
                   onClick={() => {
-                    setGovernorMode(gov.id as any);
-                    setThermalGovernor(gov.id as any);
+                    setGovernorMode(gov.id as ThermalGovernorMode);
+                    setThermalGovernor(gov.id as ThermalGovernorMode);
                     triggerHaptic(20);
                   }}
                   className={`p-2 rounded-xl text-left border transition-all cursor-pointer ${

@@ -1,6 +1,7 @@
 'use client';
 
 import { triggerHaptic } from '@/utils/haptics';
+import { navigatorExtras } from '@/utils/browserGlobals';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   X,
@@ -123,7 +124,7 @@ export default function NetworkSpeedModal({
     // Estimate from the Network Information API when the probes cannot run.
     // If it has nothing to report either, return null: the caller must fail
     // honestly instead of presenting a made-up number as a measurement.
-    const conn = (navigator as any).connection;
+    const conn = navigatorExtras().connection;
     return typeof conn?.rtt === 'number' && conn.rtt > 0 ? conn.rtt : null;
   };
 
@@ -143,7 +144,7 @@ export default function NetworkSpeedModal({
       if (signal.aborted) throw err;
     }
     // Navigator Connection API fallback; null when it has no estimate either.
-    const conn = (navigator as any).connection;
+    const conn = navigatorExtras().connection;
     return typeof conn?.downlink === 'number' && conn.downlink > 0 ? conn.downlink : null;
   };
 
@@ -238,7 +239,7 @@ export default function NetworkSpeedModal({
       const jitter = Math.round(Math.sqrt(pings.reduce((acc, p) => acc + (p - avg) ** 2, 0) / pings.length));
       setPhase(3, { status: 'done', value: `${jitter} ms jitter` });
 
-      const conn = (navigator as any).connection;
+      const conn = navigatorExtras().connection;
       const networkType = conn?.effectiveType?.toUpperCase() || (navigator.onLine ? '5G / WiFi' : 'Offline');
       const signal: SpeedResult['signalStrength'] =
         pingMs < 30 && dlMbps > 20 ? 'Excellent'
