@@ -129,7 +129,6 @@ export const AGENT_TOOLS: AgentTool[] = [
         return 'Sandbox refused: the expression contains characters or identifiers outside the arithmetic whitelist (digits, + - * / % ** ( ) . , and whitelisted Math.* functions/constants: Math.PI, Math.E, Math.sqrt, Math.abs, Math.cos, Math.sin, Math.tan, Math.log, Math.pow, Math.min, Math.max, Math.floor, Math.ceil, Math.round). Nothing was executed.';
       }
       try {
-        // eslint-disable-next-line no-eval
         const res = Function(`"use strict"; return (${code});`)();
         return `Execution Result: ${JSON.stringify(res)}`;
       } catch (err: unknown) {

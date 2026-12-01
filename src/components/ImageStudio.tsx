@@ -77,15 +77,22 @@ export default function ImageStudio() {
   const [showNegative, setShowNegative] = useState(false);
   const [selectedStyle, setSelectedStyle] = useState<string>('cinematic');
   const [progressStatus, setProgressStatus] = useState<string>('');
+  const [aspectRatio] = useState<'1:1' | '16:9' | '9:16'>('1:1');
+  const [qualityMode] = useState<'fast' | 'quality'>('fast');
+  const [, setProgressPct] = useState<number>(0);
   const [activeImage, setActiveImage] = useState<string | null>(null);
+  const [, setFullscreenImage] = useState<string | null>(null);
+  const [, setHistory] = useState<GeneratedHistoryItem[]>([]);
   const [localGenerating, setLocalGenerating] = useState(false);
   const [generationError, setGenerationError] = useState<string | null>(null);
   const [lastGenNotice, setLastGenNotice] = useState<string | null>(null);
+  const [, setLowMemoryMode] = useState<boolean>(false);
   const abortControllerRef = useRef<AbortController | null>(null);
 
   // Privacy Scrubber State
   const [scrubImage, setScrubImage] = useState<string | null>(null);
   const [scrubImageName, setScrubImageName] = useState<string>('');
+  const [, setHasExifGps] = useState<boolean>(true);
   const [isScrubbed, setIsScrubbed] = useState<boolean>(false);
   const scrubInputRef = useRef<HTMLInputElement>(null);
 

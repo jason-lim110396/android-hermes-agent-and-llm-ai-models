@@ -201,6 +201,7 @@ export default function SettingsView() {
   const [isAuditingCache, setIsAuditingCache] = useState(false);
   const [isPurgingOrphans, setIsPurgingOrphans] = useState(false);
   const [purgeStatusMessage, setPurgeStatusMessage] = useState<string | null>(null);
+  const [, setCooldownTick] = useState(0);
 
   useEffect(() => {
     // Cooldown countdown: paused while the app is backgrounded, and it only
@@ -650,6 +651,7 @@ export default function SettingsView() {
   // app reloads); this state is just a subscribed mirror for rendering.
   const [activeAlarms, setActiveAlarms] = useState<ScheduledAlarm[]>(() => listActiveAlarms());
   const [testNotifSuccess, setTestNotifSuccess] = useState<string | null>(null);
+  const [, setNotifHistory] = useState<{ id: string; title: string; time: string }[]>([]);
 
   React.useEffect(() => {
     // Mirror the engine registry into render state, and record fired alarms
