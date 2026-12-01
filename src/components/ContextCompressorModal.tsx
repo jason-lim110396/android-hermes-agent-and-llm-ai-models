@@ -67,7 +67,6 @@ export default function ContextCompressorModal({
   const [maxContextTokens, setMaxContextTokens] = useState<number>(2048);
   const [retentionRatio, setRetentionRatio] = useState<number>(60); // % of recent turns to retain
   const [compressionMode, setCompressionMode] = useState<'semantic-summary' | 'fifo-sliding'>('semantic-summary');
-  const [copied, setCopied] = useState(false);
   const [newPinnedFact, setNewPinnedFact] = useState('');
 
   // Persistent scratchpad facts (immune to eviction), scoped to the session

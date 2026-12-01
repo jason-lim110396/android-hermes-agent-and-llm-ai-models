@@ -110,7 +110,7 @@ export default function MathFormulaModal({
   );
   const [selectedPresetIndex, setSelectedPresetIndex] = useState<number>(0);
   const [isCopied, setIsCopied] = useState<boolean>(false);
-  const [isSolving, setIsSolving] = useState<boolean>(false);
+  const [, setIsSolving] = useState<boolean>(false);
 
   // This modal is mounted once at app start (usually with an empty
   // initialLatex) and re-opened per message with a new formula. A one-shot
