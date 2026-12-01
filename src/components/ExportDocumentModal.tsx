@@ -2,6 +2,8 @@
 
 import { triggerHaptic } from '@/utils/haptics';
 import React, { useState } from 'react';
+  const [exportFormat, setExportFormat] = useState<string>('pdf');
+  const [isExporting, setIsExporting] = useState<boolean>(false);
 import {
   Download,
   Share2,
