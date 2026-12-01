@@ -2,8 +2,6 @@
 
 import { triggerHaptic } from '@/utils/haptics';
 import React, { useRef, useState, useEffect } from 'react';
-  const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
-  const [isCapturing, setIsCapturing] = useState<boolean>(false);
 import {
   Camera,
   X,
@@ -43,6 +41,8 @@ export default function CameraModal({ isOpen, onClose, onCapture }: CameraModalP
   const generationRef = useRef(0);
   // True between the visibilitychange-hidden stop and the visible resume.
   const wasStreamingBeforeHiddenRef = useRef(false);
+  const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
+  const [isCapturing, setIsCapturing] = useState<boolean>(false);
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [capturedUrl, setCapturedUrl] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
