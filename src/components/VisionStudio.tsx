@@ -1596,14 +1596,12 @@ export default function VisionStudio() {
               {diffMode === 'slider' && (
                 <div className="relative w-full h-full overflow-hidden">
                   {/* Base Image A */}
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={diffImageA}
                     alt="Image A Baseline"
                     className="absolute inset-0 w-full h-full object-cover"
                   />
                   {/* Overlay Image B with Clip-Path */}
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={diffImageB}
                     alt="Image B Modified"
@@ -1633,14 +1631,12 @@ export default function VisionStudio() {
               {diffMode === 'side-by-side' && (
                 <div className="grid grid-cols-2 w-full h-full gap-1 p-1">
                   <div className="relative w-full h-full rounded-xl overflow-hidden border border-zinc-800">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={diffImageA} alt="A" className="w-full h-full object-cover" />
                     <span className="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/70 text-violet-300 text-[8px] font-mono">
                       Image A
                     </span>
                   </div>
                   <div className="relative w-full h-full rounded-xl overflow-hidden border border-zinc-800">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={diffImageB} alt="B" className="w-full h-full object-cover" />
                     <span className="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/70 text-indigo-300 text-[8px] font-mono">
                       Image B
@@ -1651,9 +1647,7 @@ export default function VisionStudio() {
 
               {diffMode === 'difference' && (
                 <div className="relative w-full h-full">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={diffImageA} alt="A" className="absolute inset-0 w-full h-full object-cover" />
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={diffImageB}
                     alt="B"
@@ -1668,9 +1662,7 @@ export default function VisionStudio() {
 
               {diffMode === 'onion' && (
                 <div className="relative w-full h-full">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={diffImageA} alt="A" className="absolute inset-0 w-full h-full object-cover" />
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={diffImageB}
                     alt="B"
