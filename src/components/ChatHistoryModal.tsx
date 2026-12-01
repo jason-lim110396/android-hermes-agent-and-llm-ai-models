@@ -1,6 +1,8 @@
 'use client';
 
 import React, { useState } from 'react';
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [selectedSession, setSelectedSession] = useState<string | null>(null);
 import {
   History,
   X,
