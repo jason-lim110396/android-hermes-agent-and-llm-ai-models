@@ -2,6 +2,8 @@
 
 import { triggerHaptic } from '@/utils/haptics';
 import React, { useState, useMemo, useEffect } from 'react';
+  const [compressionRatio, setCompressionRatio] = useState<number>(0);
+  const [isCompressing, setIsCompressing] = useState<boolean>(false);
 import {
   X,
   Sparkles,
