@@ -2,6 +2,8 @@
 
 import { triggerHaptic } from '@/utils/haptics';
 import React, { useState, useEffect } from 'react';
+  const [formula, setFormula] = useState<string>('');
+  const [isRendering, setIsRendering] = useState<boolean>(false);
 import {
   X,
   Calculator,
