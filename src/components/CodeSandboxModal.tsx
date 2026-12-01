@@ -1,8 +1,6 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-  const [sandboxCode, setSandboxCode] = useState<string>('');
-  const [isRunning, setIsRunning] = useState<boolean>(false);
 import {
   X,
   Play,
@@ -262,6 +260,8 @@ export default function CodeSandboxModal({
 }: CodeSandboxModalProps) {
   useBackButtonClose(isOpen, onClose);
 
+  const [sandboxCode, setSandboxCode] = useState<string>('');
+  const [isRunning, setIsRunning] = useState<boolean>(false);
   const [code, setCode] = useState<string>(initialCode || TEMPLATES[0].code);
   // Only the committed code reaches the iframe. Binding the editor state
   // directly to srcDoc tore down and re-executed the whole sandbox document

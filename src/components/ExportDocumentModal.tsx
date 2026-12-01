@@ -2,8 +2,6 @@
 
 import { triggerHaptic } from '@/utils/haptics';
 import React, { useState } from 'react';
-  const [exportFormat, setExportFormat] = useState<string>('pdf');
-  const [isExporting, setIsExporting] = useState<boolean>(false);
 import {
   Download,
   Share2,
@@ -35,6 +33,8 @@ export default function ExportDocumentModal({
 }: ExportDocumentModalProps) {
   useBackButtonClose(isOpen, onClose);
 
+  const [exportFormat, setExportFormat] = useState<string>('pdf');
+  const [isExporting, setIsExporting] = useState<boolean>(false);
   const [selectedFormat, setSelectedFormat] = useState<ExportFormat>('md');
   const [includeThinking, setIncludeThinking] = useState(true);
   const [includeAgentSteps, setIncludeAgentSteps] = useState(true);

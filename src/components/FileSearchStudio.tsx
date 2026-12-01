@@ -2,8 +2,6 @@
 
 import { triggerHaptic } from '@/utils/haptics';
 import React, { useState, useMemo, useEffect } from 'react';
-  const [searchResults, setSearchResults] = useState<any[]>([]);
-  const [isSearching, setIsSearching] = useState<boolean>(false);
 import {
   Search,
   FileText,
@@ -134,6 +132,8 @@ export default function FileSearchStudio() {
   const addAttachment = useAppStore((s) => s.addAttachment);
 
   // Tab Mode: 'files' vs 'vector-kb' vs 'explorer' vs 'maintenance'
+  const [searchResults, setSearchResults] = useState<any[]>([]);
+  const [isSearching, setIsSearching] = useState<boolean>(false);
   const [studioMode, setStudioMode] = useState<'files' | 'vector-kb' | 'explorer' | 'maintenance'>('files');
 
   // Vector DB Backup, Defragmentation & Compaction State
