@@ -82,7 +82,6 @@ import {
   voiceChunkBelongsToCurrentNote,
   createSilenceDetector,
   SilenceDetector,
-  evaluateNoiseGate,
   getStoredNoiseGateThreshold,
   setStoredNoiseGateThreshold,
 } from '@/utils/voiceSession';
@@ -99,7 +98,7 @@ import { flushPersistNow } from '@/utils/sessionPersistence';
 import { subscribeThermalTelemetry, getThermalTelemetry, type ThermalTelemetry } from '@/utils/thermalGuard';
 import { copyToClipboardSafe, formatMessageForCopy } from '@/utils/clipboardGuard';
 import { canShareToApps, shareTextToApps } from '@/utils/shareTarget';
-import { calculateThroughputStats, formatThroughput } from '@/utils/tpsSampler';
+import { calculateThroughputStats } from '@/utils/tpsSampler';
 import { getChatFontSize, CHAT_FONT_SIZE_OPTIONS, type ChatFontSize } from '@/utils/fontSettings';
 import {
   loadComposerDraft,
@@ -377,8 +376,6 @@ export default function ChatView() {
   const hardwareProfile = useAppStore((s) => s.hardwareProfile);
   const operatingMode = useAppStore((s) => s.operatingMode);
   const setOperatingMode = useAppStore((s) => s.setOperatingMode);
-  const chatTabMode = useAppStore((s) => s.chatTabMode);
-  const setChatTabMode = useAppStore((s) => s.setChatTabMode);
   const selectedModelId = useAppStore((s) => s.selectedModelId);
   const setSelectedModelId = useAppStore((s) => s.setSelectedModelId);
   const isOnline = useAppStore((s) => s.isOnline);
@@ -398,7 +395,6 @@ export default function ChatView() {
   const activeAgentSessionId = useAppStore((s) => s.activeAgentSessionId);
   const sessionsHydrated = useAppStore((s) => s.sessionsHydrated);
   const createNewSession = useAppStore((s) => s.createNewSession);
-  const switchSession = useAppStore((s) => s.switchSession);
   const clearCurrentConversation = useAppStore((s) => s.clearCurrentConversation);
 
   // Voice Interaction
@@ -1006,8 +1002,6 @@ export default function ChatView() {
   // Mobile UX: soft keyboard awareness (Capacitor Android WebView) + jump-to-latest tracking
   const [keyboardHeight, setKeyboardHeight] = useState(0);
   const [isComposerFocused, setIsComposerFocused] = useState(false);
-  const [shareTarget, setShareTarget] = useState<boolean>(true);
-  const [exportFormat, setExportFormat] = useState<'md'|'pdf'>('md');
   const [isAwayFromBottom, setIsAwayFromBottom] = useState(false);
   const [unreadStreamingTokens, setUnreadStreamingTokens] = useState(0);
   const lastContentLengthRef = useRef(0);
@@ -1108,12 +1102,6 @@ export default function ChatView() {
 
   // Models available for direct selection (category browsing consolidated in ModelHub)
   const readyModels = AVAILABLE_MODELS.filter((m) => downloads[m.id]?.isReady);
-  const unreadyModels = AVAILABLE_MODELS.filter((m) => {
-    if (downloads[m.id]?.isReady) return false;
-    const fitsRam = !hardwareProfile || hardwareProfile.estimatedRamGB >= m.minRamGB;
-    const fitsGpu = m.engine === 'cpu-wasm' || !hardwareProfile || hardwareProfile.hasWebGpu;
-    return fitsRam && fitsGpu;
-  });
 
   const contextWindow = currentModel?.contextWindow || 4096;
   const approxContextTokens = React.useMemo(() => {
