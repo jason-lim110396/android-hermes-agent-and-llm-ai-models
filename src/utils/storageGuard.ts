@@ -53,7 +53,7 @@ export async function getStorageQuotaReport(): Promise<StorageQuotaReport> {
           usageGB = +(est.usage / (1024 * 1024 * 1024)).toFixed(2);
         }
 
-        const usageDetails = (est as any).usageDetails;
+        const usageDetails = (est as StorageEstimate & { usageDetails?: { indexedDB?: number; caches?: number } }).usageDetails;
         if (usageDetails) {
           if (typeof usageDetails.indexedDB === 'number') {
             indexedDbMB = +(usageDetails.indexedDB / (1024 * 1024)).toFixed(1);

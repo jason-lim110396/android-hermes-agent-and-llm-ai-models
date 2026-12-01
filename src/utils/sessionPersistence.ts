@@ -355,8 +355,8 @@ function sanitizeSessions(raw: unknown): Record<string, ChatSession> | null {
       modelUsed: typeof m.modelUsed === 'string' ? m.modelUsed : undefined,
       isFallback: typeof m.isFallback === 'boolean' ? m.isFallback : undefined,
       fallbackReason: typeof m.fallbackReason === 'string' ? m.fallbackReason : undefined,
-      fallbackHops: Array.isArray((m as any).fallbackHops)
-        ? ((m as any).fallbackHops as unknown[])
+      fallbackHops: Array.isArray((m as { fallbackHops?: unknown }).fallbackHops)
+        ? ((m as { fallbackHops?: unknown }).fallbackHops as unknown[])
             .filter((h): h is Record<string, unknown> => !!h && typeof h === 'object')
             .map((h) => ({
               from: typeof h.from === 'string' ? h.from : 'unknown',

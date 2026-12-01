@@ -1,4 +1,5 @@
 // Network guard helper for mobile inference and connectivity telemetry.
+import { navigatorExtras } from '@/utils/browserGlobals';
 
 export interface NetworkTelemetry {
   isOnline: boolean;
@@ -44,7 +45,7 @@ export function getNetworkTelemetry(): NetworkTelemetry {
   }
 
   const online = navigator.onLine;
-  const conn = (navigator as any).connection;
+  const conn = navigatorExtras().connection;
   const effectiveType = conn?.effectiveType || (online ? '4g' : null);
   const rttMs = typeof conn?.rtt === 'number' && conn.rtt > 0 ? conn.rtt : null;
   const downlinkMbps = typeof conn?.downlink === 'number' && conn.downlink > 0 ? conn.downlink : null;
@@ -78,16 +79,16 @@ export function subscribeNetworkChanges(listener: (telemetry: NetworkTelemetry) 
   if (typeof window !== 'undefined') window.addEventListener('online', handler);
   if (typeof window !== 'undefined') window.addEventListener('offline', handler);
 
-  const conn = (navigator as any).connection;
+  const conn = navigatorExtras().connection;
   if (conn && typeof conn.addEventListener === 'function') {
-    if (typeof conn !== 'undefined') conn.addEventListener('change', handler);
+    conn.addEventListener?.('change', handler);
   }
 
   return () => {
     window.removeEventListener('online', handler);
     window.removeEventListener('offline', handler);
     if (conn && typeof conn.removeEventListener === 'function') {
-      conn.removeEventListener('change', handler);
+      conn.removeEventListener?.('change', handler);
     }
   };
 }

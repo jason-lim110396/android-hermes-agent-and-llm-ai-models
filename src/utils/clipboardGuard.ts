@@ -40,7 +40,7 @@ export async function copyToClipboardSafe(
     if (options?.saveToVault && typeof window !== 'undefined') {
       try {
         const raw = window.localStorage.getItem('hermes_clipboard_vault');
-        const existing = raw ? JSON.parse(raw) : [];
+        const existing: Array<{ text?: string }> = raw ? JSON.parse(raw) : [];
         const newEntry = {
           id: `clip-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           text: text.slice(0, 1000),
@@ -50,7 +50,7 @@ export async function copyToClipboardSafe(
           charCount: text.length,
           model: options.modelName,
         };
-        const filtered = [newEntry, ...existing.filter((e: any) => e.text !== text)].slice(0, 50);
+        const filtered = [newEntry, ...existing.filter((e) => e.text !== text)].slice(0, 50);
         window.localStorage.setItem('hermes_clipboard_vault', JSON.stringify(filtered));
       } catch (_) {}
     }
