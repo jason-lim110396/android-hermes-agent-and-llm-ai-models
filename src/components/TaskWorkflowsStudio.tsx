@@ -24,6 +24,7 @@ import {
   EyeOff,
   ShieldAlert,
   Compass,
+  type LucideIcon,
 } from 'lucide-react';
 import { useAppStore } from '@/appStore';
 import { AGENT_TOOLS } from '@/agentTools';
@@ -35,7 +36,7 @@ interface WorkflowTemplate {
   category: string;
   description: string;
   stepsCount: number;
-  icon: any;
+  icon: LucideIcon;
   color: string;
   defaultPrompt: string;
 }

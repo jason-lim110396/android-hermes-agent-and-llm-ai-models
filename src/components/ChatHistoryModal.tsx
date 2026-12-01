@@ -351,7 +351,7 @@ export default function ChatHistoryModal({ isOpen, onClose }: ChatHistoryModalPr
                   key={s.id}
                   onClick={() => {
                     if (isSelectMode) {
-                      toggleSelectSession({ stopPropagation: () => {} } as any, s.id);
+                      toggleSelectSession({ stopPropagation: () => {} } as unknown as React.MouseEvent, s.id);
                     } else {
                       switchSession(s.id);
                       onClose();

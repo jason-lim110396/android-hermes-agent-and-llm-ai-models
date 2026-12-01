@@ -14,6 +14,7 @@ import {
   Wand2,
   Zap,
   Gauge,
+  type LucideIcon,
 } from 'lucide-react';
 import { useAppStore, NavigationTab } from '@/appStore';
 import { holdWakeLock, releaseWakeLock } from '@/utils/wakeLock';
@@ -204,7 +205,7 @@ export default function Home() {
     };
   }, [setCurrentTab, setPendingComposerText, setPendingShareNotice, setPendingSharedImage]);
 
-  const studioTabs: { id: NavigationTab; label: string; icon: any; color: string }[] = [
+  const studioTabs: { id: NavigationTab; label: string; icon: LucideIcon; color: string }[] = [
     { id: 'chat', label: 'Hermes Agent', icon: Bot, color: 'from-cyan-500 to-blue-600' },
     { id: 'workflows', label: 'Workflows', icon: Zap, color: 'from-amber-500 to-rose-600' },
     { id: 'benchmark', label: 'Benchmark', icon: Gauge, color: 'from-violet-600 to-indigo-600' },

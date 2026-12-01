@@ -114,8 +114,8 @@ export default function BenchmarkStudio() {
       const elapsed = Math.round(performance.now() - start);
       setStressTestFeedback(`Tensor buffer test passed in ${elapsed}ms: 0 memory fragmentation, GC clean.`);
       triggerHaptic([20, 20]);
-    } catch (err: any) {
-      setStressTestFeedback(`Allocation failed: ${err?.message || err}`);
+    } catch (err) {
+      setStressTestFeedback(`Allocation failed: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
       setIsStressTesting(false);
       setTimeout(() => setStressTestFeedback(null), 4000);
