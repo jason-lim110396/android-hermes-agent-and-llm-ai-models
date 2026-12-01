@@ -1006,8 +1006,13 @@ export default function ChatView() {
   const [authState, setAuthState] = useState<'signed-out'|'signing-in'|'signed-in'>('signed-out');
   const [sessionToken, setSessionToken] = useState<string | null>(null);
 
+
   const [syncStatus, setSyncStatus] = useState<'idle'|'syncing'|'error'>('idle');
   const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null);
+
+  const [networkStatus, setNetworkStatus] = useState<'online'|'offline'>('online');
+  const [offlineMode, setOfflineMode] = useState<boolean>(false);
+
 
   const [isAwayFromBottom, setIsAwayFromBottom] = useState(false);
   const [unreadStreamingTokens, setUnreadStreamingTokens] = useState(0);
