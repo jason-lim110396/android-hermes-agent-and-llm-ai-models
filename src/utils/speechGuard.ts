@@ -8,32 +8,45 @@
 
 import { Capacitor, registerPlugin } from '@capacitor/core';
 
+type UtteranceConstructor = typeof SpeechSynthesisUtterance;
+
+/** WebViews that lack `SpeechSynthesisUtterance` still expose the rest of Window. */
+interface SpeechGlobals {
+  SpeechSynthesisUtterance?: UtteranceConstructor;
+  webkitAudioContext?: typeof AudioContext;
+}
+
+function speechGlobals(): SpeechGlobals & Window {
+  return window as unknown as SpeechGlobals & Window;
+}
+
 // --- Global Polyfill for SpeechSynthesisUtterance ---
 if (typeof window !== 'undefined') {
-  if (typeof (window as any).SpeechSynthesisUtterance === 'undefined') {
+  if (typeof speechGlobals().SpeechSynthesisUtterance === 'undefined') {
     class MockSpeechSynthesisUtterance extends EventTarget {
       text: string;
       lang: string = 'en-US';
       pitch: number = 1.0;
       rate: number = 1.0;
       volume: number = 1.0;
-      voice: any = null;
-      onstart: ((this: SpeechSynthesisUtterance, ev: SpeechSynthesisEvent) => any) | null = null;
-      onend: ((this: SpeechSynthesisUtterance, ev: SpeechSynthesisEvent) => any) | null = null;
-      onerror: ((this: SpeechSynthesisUtterance, ev: SpeechSynthesisErrorEvent) => any) | null = null;
-      onpause: ((this: SpeechSynthesisUtterance, ev: SpeechSynthesisEvent) => any) | null = null;
-      onresume: ((this: SpeechSynthesisUtterance, ev: SpeechSynthesisEvent) => any) | null = null;
-      onmark: ((this: SpeechSynthesisUtterance, ev: SpeechSynthesisEvent) => any) | null = null;
-      onboundary: ((this: SpeechSynthesisUtterance, ev: SpeechSynthesisEvent) => any) | null = null;
+      voice: SpeechSynthesisVoice | null = null;
+      onstart: ((this: SpeechSynthesisUtterance, ev: SpeechSynthesisEvent) => void) | null = null;
+      onend: ((this: SpeechSynthesisUtterance, ev: SpeechSynthesisEvent) => void) | null = null;
+      onerror: ((this: SpeechSynthesisUtterance, ev: SpeechSynthesisErrorEvent) => void) | null = null;
+      onpause: ((this: SpeechSynthesisUtterance, ev: SpeechSynthesisEvent) => void) | null = null;
+      onresume: ((this: SpeechSynthesisUtterance, ev: SpeechSynthesisEvent) => void) | null = null;
+      onmark: ((this: SpeechSynthesisUtterance, ev: SpeechSynthesisEvent) => void) | null = null;
+      onboundary: ((this: SpeechSynthesisUtterance, ev: SpeechSynthesisEvent) => void) | null = null;
 
       constructor(text?: string) {
         super();
         this.text = text || '';
       }
     }
-    (window as any).SpeechSynthesisUtterance = MockSpeechSynthesisUtterance;
-    if (typeof (globalThis as any) !== 'undefined') {
-      (globalThis as any).SpeechSynthesisUtterance = MockSpeechSynthesisUtterance;
+    const polyfill = MockSpeechSynthesisUtterance as unknown as UtteranceConstructor;
+    speechGlobals().SpeechSynthesisUtterance = polyfill;
+    if (typeof globalThis !== 'undefined') {
+      (globalThis as unknown as SpeechGlobals).SpeechSynthesisUtterance = polyfill;
     }
   }
 }
@@ -100,8 +113,8 @@ export function hasSpeechSynthesis(): boolean {
   try {
     return (
       'speechSynthesis' in window &&
-      typeof (window as any).SpeechSynthesisUtterance !== 'undefined' &&
-      typeof (window as any).SpeechSynthesisUtterance === 'function'
+      typeof speechGlobals().SpeechSynthesisUtterance !== 'undefined' &&
+      typeof speechGlobals().SpeechSynthesisUtterance === 'function'
     );
   } catch (_) {
     return false;
@@ -114,7 +127,7 @@ export function hasSpeechSynthesis(): boolean {
  */
 export function createSpeechUtterance(text: string): SpeechSynthesisUtterance | null {
   try {
-    const UtteranceClass = typeof window !== 'undefined' ? (window as any).SpeechSynthesisUtterance : null;
+    const UtteranceClass = typeof window !== 'undefined' ? speechGlobals().SpeechSynthesisUtterance : undefined;
     if (!UtteranceClass) return null;
     return new UtteranceClass(text);
   } catch (_) {
@@ -130,7 +143,7 @@ export function createSpeechUtterance(text: string): SpeechSynthesisUtterance | 
 export function playWebAudioSpeechChime(text?: string): void {
   if (typeof window === 'undefined') return;
   try {
-    const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+    const AudioCtx = window.AudioContext || speechGlobals().webkitAudioContext;
     if (!AudioCtx) return;
     const ctx = new AudioCtx();
     if (ctx.state === 'suspended') {
