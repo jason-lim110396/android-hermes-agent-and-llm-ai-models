@@ -2,8 +2,6 @@
 
 import { triggerHaptic } from '@/utils/haptics';
 import React, { useState, useMemo, useEffect } from 'react';
-  const [compressionRatio, setCompressionRatio] = useState<number>(0);
-  const [isCompressing, setIsCompressing] = useState<boolean>(false);
 import {
   X,
   Sparkles,
@@ -66,6 +64,8 @@ export default function ContextCompressorModal({
   const messages: ChatMessage[] = currentSession?.messages || [];
 
   // Configuration settings
+  const [compressionRatio, setCompressionRatio] = useState<number>(0);
+  const [isCompressing, setIsCompressing] = useState<boolean>(false);
   const [maxContextTokens, setMaxContextTokens] = useState<number>(2048);
   const [retentionRatio, setRetentionRatio] = useState<number>(60); // % of recent turns to retain
   const [compressionMode, setCompressionMode] = useState<'semantic-summary' | 'fifo-sliding'>('semantic-summary');
