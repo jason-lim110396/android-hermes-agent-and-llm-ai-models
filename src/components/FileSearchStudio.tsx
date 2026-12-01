@@ -2,6 +2,8 @@
 
 import { triggerHaptic } from '@/utils/haptics';
 import React, { useState, useMemo, useEffect } from 'react';
+  const [searchResults, setSearchResults] = useState<any[]>([]);
+  const [isSearching, setIsSearching] = useState<boolean>(false);
 import {
   Search,
   FileText,
