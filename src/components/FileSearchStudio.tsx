@@ -135,7 +135,6 @@ export default function FileSearchStudio() {
   const [studioMode, setStudioMode] = useState<'files' | 'vector-kb' | 'explorer' | 'maintenance'>('files');
 
   // Vector DB Backup, Defragmentation & Compaction State
-  const [dbTotalVectors, setDbTotalVectors] = useState<number>(1280);
   const [dbAllocatedMb, setDbAllocatedMb] = useState<number>(18.4);
   const [dbDeadChunksCount, setDbDeadChunksCount] = useState<number>(342);
   const [dbFragmentationRatio, setDbFragmentationRatio] = useState<number>(26.7);
