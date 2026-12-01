@@ -138,6 +138,7 @@ export default function FileSearchStudio() {
   const [dbAllocatedMb, setDbAllocatedMb] = useState<number>(18.4);
   const [dbDeadChunksCount, setDbDeadChunksCount] = useState<number>(342);
   const [dbFragmentationRatio, setDbFragmentationRatio] = useState<number>(26.7);
+  const [dbTotalVectors] = useState<number>(1280);
   const [isCompacting, setIsCompacting] = useState<boolean>(false);
   const [isBackingUp, setIsBackingUp] = useState<boolean>(false);
   const [maintenanceFeedback, setMaintenanceFeedback] = useState<string | null>(null);
