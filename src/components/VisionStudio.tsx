@@ -917,7 +917,6 @@ export default function VisionStudio() {
                           : 'border-zinc-800 hover:border-zinc-700 opacity-70 hover:opacity-100'
                       }`}
                     >
-// eslint-disable-next-line @next/next/no-img-element
                       <img src={page.dataUrl} alt={page.name} className="w-full h-16 object-contain rounded" />
                       <div className="flex items-center justify-between text-[9px] font-mono font-bold text-zinc-400">
                         <span>P.{idx + 1}</span>
@@ -949,7 +948,6 @@ export default function VisionStudio() {
               {/* Active Page Viewport with High-Contrast B&W Filter Toggle */}
               {currentPage && (
                 <div className="relative rounded-xl overflow-hidden bg-black/70 border border-zinc-800 p-2 flex items-center justify-center min-h-[220px] max-h-[320px]">
-// eslint-disable-next-line @next/next/no-img-element
                   <img
                     src={currentPage.dataUrl}
                     alt={currentPage.name}
@@ -1231,7 +1229,6 @@ export default function VisionStudio() {
                     }}
                   />
                   <div className="h-36 rounded-lg bg-black flex items-center justify-center overflow-hidden border border-zinc-800">
-// eslint-disable-next-line @next/next/no-img-element
                     <img src={docAUrl} alt="Document A" className="max-h-full object-contain" />
                   </div>
                 </div>
@@ -1263,7 +1260,6 @@ export default function VisionStudio() {
                     }}
                   />
                   <div className="h-36 rounded-lg bg-black flex items-center justify-center overflow-hidden border border-zinc-800">
-// eslint-disable-next-line @next/next/no-img-element
                     <img src={docBUrl} alt="Document B" className="max-h-full object-contain" />
                   </div>
                 </div>
