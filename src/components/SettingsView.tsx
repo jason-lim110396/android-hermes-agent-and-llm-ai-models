@@ -148,9 +148,6 @@ export default function SettingsView() {
   const fallbackNotice = useAppStore((s) => s.fallbackNotice);
   const clearFallbackNotice = useAppStore((s) => s.clearFallbackNotice);
   const [newEndpoint, setNewEndpoint] = useState('');
-  const [language, setLanguage] = useState<string>('en');
-  const [theme, setTheme] = useState<'dark' | 'light'>('dark');
-  const [fontSize, setFontSize] = useState<number>(16);
   const [newKey, setNewKey] = useState('');
   const [newModel, setNewModel] = useState('');
   const [newLabel, setNewLabel] = useState('');
@@ -204,7 +201,6 @@ export default function SettingsView() {
   const [isAuditingCache, setIsAuditingCache] = useState(false);
   const [isPurgingOrphans, setIsPurgingOrphans] = useState(false);
   const [purgeStatusMessage, setPurgeStatusMessage] = useState<string | null>(null);
-  const [cooldownTick, setCooldownTick] = useState(0);
 
   useEffect(() => {
     // Cooldown countdown: paused while the app is backgrounded, and it only
@@ -653,7 +649,6 @@ export default function SettingsView() {
   // Pending alarms live in the module-level engine (survive tab switches and
   // app reloads); this state is just a subscribed mirror for rendering.
   const [activeAlarms, setActiveAlarms] = useState<ScheduledAlarm[]>(() => listActiveAlarms());
-  const [notifHistory, setNotifHistory] = useState<{ id: string; title: string; time: string }[]>([]);
   const [testNotifSuccess, setTestNotifSuccess] = useState<string | null>(null);
 
   React.useEffect(() => {
