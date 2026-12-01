@@ -45,7 +45,6 @@ export default function ChatHistoryModal({ isOpen, onClose }: ChatHistoryModalPr
   const updateSessionCategory = useAppStore((s) => s.updateSessionCategory);
   const updateSessionTitle = useAppStore((s) => s.updateSessionTitle);
 
-  const [searchQuery, setSearchQuery] = useState<string>('');
   const [selectedSession, setSelectedSession] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
