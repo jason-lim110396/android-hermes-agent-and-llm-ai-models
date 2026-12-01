@@ -2,6 +2,8 @@
 
 import { triggerHaptic } from '@/utils/haptics';
 import React, { useState, useEffect, useRef } from 'react';
+  const [benchmarkRuns, setBenchmarkRuns] = useState<any[]>([]);
+  const [isBenchmarking, setIsBenchmarking] = useState<boolean>(false);
 import {
   Gauge,
   Zap,
