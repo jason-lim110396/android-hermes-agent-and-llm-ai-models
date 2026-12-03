@@ -132,8 +132,6 @@ export default function FileSearchStudio() {
   const addAttachment = useAppStore((s) => s.addAttachment);
 
   // Tab Mode: 'files' vs 'vector-kb' vs 'explorer' vs 'maintenance'
-  const [searchResultItems, setSearchResultItems] = useState<any[]>([]);
-  const [isSearching, setIsSearching] = useState<boolean>(false);
   const [studioMode, setStudioMode] = useState<'files' | 'vector-kb' | 'explorer' | 'maintenance'>('files');
 
   // Vector DB Backup, Defragmentation & Compaction State

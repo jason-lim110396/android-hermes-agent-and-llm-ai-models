@@ -87,8 +87,6 @@ export default function DeviceDiagnostics() {
   const recommendedModel = AVAILABLE_MODELS.find((m) => m.id === hardwareProfile?.recommendedModelId);
 
   // Ping & Latency State
-  const [diagnostics, setDiagnostics] = useState<any[]>([]);
-  const [isScanning, setIsScanning] = useState<boolean>(false);
   const [isPinging, setIsPinging] = useState(false);
   const [pingLatency, setPingLatency] = useState<number | null>(null);
   const [pingStatus, setPingStatus] = useState<string>('Not tested');
