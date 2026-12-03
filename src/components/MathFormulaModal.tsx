@@ -105,8 +105,6 @@ export default function MathFormulaModal({
   const sendMessage = useAppStore((s) => s.sendMessage);
   const setCurrentTab = useAppStore((s) => s.setCurrentTab);
 
-  const [formula, setFormula] = useState<string>('');
-  const [isRendering, setIsRendering] = useState<boolean>(false);
   const [latexInput, setLatexInput] = useState<string>(
     initialLatex || PRESET_EQUATIONS[0].latex
   );
