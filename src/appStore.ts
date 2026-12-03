@@ -1,4 +1,4 @@
-import { create } from 'zustand';
+import { create, type StoreApi } from 'zustand';
 import { cancelSpeech, onSpeakingChange, speakGuarded, createSpeechUtterance } from './utils/speechGuard';
 import { AVAILABLE_MODELS } from './models';
 import { DeviceHardwareProfile, profileMobileHardware } from './deviceProfiler';
@@ -266,6 +266,35 @@ interface AppStore {
   setMaxTokens: (n: number) => void;
 }
 
+type AppStoreSet = StoreApi<AppStore>['setState'];
+type AppStoreGet = () => AppStore;
+
+interface AnsweredByInfo {
+  label: string;
+  model?: string;
+  isFallback?: boolean;
+  reason?: string;
+  hops?: FallbackHop[];
+}
+
+type NavigatorWithConnection = Navigator & {
+  connection?: {
+    effectiveType?: string;
+    addEventListener?: (type: string, listener: () => void) => void;
+  };
+};
+
+function errorMessage(err: unknown): string {
+  if (err instanceof Error) return err.message;
+  if (typeof err === 'string') return err;
+  if (err == null) return '';
+  try {
+    return String(err);
+  } catch {
+    return '';
+  }
+}
+
 // Free-first failover: the primary endpoint, then the persisted chain.
 function resolveFallbackConfig(get: () => AppStore) {
   const chain = get().modelFallbackEnabled ? get().modelFallbackChain : [];
@@ -391,8 +420,8 @@ function setMsgModelUsed(
   modelUsed: string,
   mode: 'chat' | 'agent',
   sessionId: string,
-  set: any,
-  get: any,
+  set: AppStoreSet,
+  get: AppStoreGet,
   isFallback?: boolean,
   fallbackReason?: string,
   fallbackHops?: FallbackHop[]
@@ -789,14 +818,14 @@ export const useAppStore = create<AppStore>((set, get) => {
             },
           },
         }));
-      } catch (err: any) {
+      } catch (err: unknown) {
         console.error(`WebLLM real weight download failed for ${modelId}:`, err);
         // Clear any pending download intervals
         if (activeDownloadIntervals.has(modelId)) {
           clearInterval(activeDownloadIntervals.get(modelId)!);
           activeDownloadIntervals.delete(modelId);
         }
-        const rawMsg = err?.message || String(err) || 'Network or WebGPU error';
+        const rawMsg = errorMessage(err) || 'Network or WebGPU error';
         const friendlyMsg = /gpu|adapter|webgpu/i.test(rawMsg)
           ? 'Your device/browser does not support WebGPU, which real on-device AI requires. Try updating Android System WebView from the Play Store, or use a WebGPU-capable device.'
           : `Failed to download ${spec.name} weights: ${rawMsg}`;
@@ -1697,7 +1726,7 @@ export const useAppStore = create<AppStore>((set, get) => {
             createdAt: Date.now(),
             messages: [],
           };
-          set((state: any) => ({
+          set((state) => ({
             agentSessions: {
               ...state.agentSessions,
               [activeAgentSessionId]: {
@@ -1715,7 +1744,7 @@ export const useAppStore = create<AppStore>((set, get) => {
             createdAt: Date.now(),
             messages: [],
           };
-          set((state: any) => ({
+          set((state) => ({
             chatSessions: {
               ...state.chatSessions,
               [activeChatSessionId]: {
@@ -1841,17 +1870,19 @@ export const useAppStore = create<AppStore>((set, get) => {
       } else {
         await executeDirectChat(userText, pendingAttachments, assistantMsgId, switchedNotice, owningChatSessionId, activeModelId, set, get, options?.isLive);
       }
-    } catch (err: any) {
-      console.warn('Execution stopped or encountered error:', err?.message || err);
+    } catch (err: unknown) {
+      console.warn('Execution stopped or encountered error:', errorMessage(err));
       // Only the known stop signature (the user pressed Stop / the run was
       // aborted) is a user stop. Any other error while the message is still
       // streaming is a real failure and must be named, not mislabeled as
       // "stopped by user".
+      const errName = err instanceof Error ? err.name : (err as { name?: string } | null | undefined)?.name;
+      const errText = errorMessage(err);
       const isUserStop =
-        err?.name === 'AbortError' ||
-        err?.name === 'WllamaAbortError' ||
-        (typeof err?.message === 'string' && /stopped by user|abort/i.test(err.message));
-      const failureReason = String(err?.message || err || 'unknown error')
+        errName === 'AbortError' ||
+        errName === 'WllamaAbortError' ||
+        /stopped by user|abort/i.test(errText);
+      const failureReason = (errText || 'unknown error')
         .replace(/[\r\n]+/g, ' ')
         .replace(/`/g, "'")
         // One line only: a multi-line reason would break the single-line
@@ -1918,8 +1949,8 @@ async function executeHermesAgent(
   prefixNotice: string,
   sessionId: string,
   modelId: string,
-  set: any,
-  get: any,
+  set: AppStoreSet,
+  get: AppStoreGet,
   isLive?: boolean
 ) {
   const steps: AgentStep[] = [];
@@ -2067,11 +2098,11 @@ async function executeHermesAgent(
     let toolResult: string;
     try {
       toolResult = await tool.execute(args);
-    } catch (err: any) {
+    } catch (err: unknown) {
       // One tool crashing must not kill the whole agent turn: without this
       // guard the exception surfaced as a fake "*[Stopped by user]*" and the
       // remaining tools plus the final synthesis were lost.
-      toolResult = `⚠️ Tool "${tool.name}" failed: ${err?.message || String(err)}. The step was not completed.`;
+      toolResult = `⚠️ Tool "${tool.name}" failed: ${errorMessage(err)}. The step was not completed.`;
     }
 
     // If create_image, synthesize actual visual image dataUrl
@@ -2082,10 +2113,10 @@ async function executeHermesAgent(
         const meta = getLastImageGenerationMeta();
         const badge = meta.isRealDiffusion ? `*Engine: ${meta.engine}*` : `*Engine: On-Device Generative Studio (Offline / Safe Mode)*`;
         toolResult += `\n\n![Generated Art](${imgDataUrl})\n\n**Visual Prompt:** "${cleanArtPrompt}"\n${badge}`;
-      } catch (err: any) {
+      } catch (err: unknown) {
         // The tool text above only announces the render request, so a failure
         // here must be named - a swallowed error left the claim standing.
-        toolResult += `\n\n⚠️ **Image Generation Failed**: ${err?.message || 'the on-device diffusion engine did not return an image'}. No image was rendered.`;
+        toolResult += `\n\n⚠️ **Image Generation Failed**: ${errorMessage(err) || 'the on-device diffusion engine did not return an image'}. No image was rendered.`;
       }
     }
 
@@ -2238,7 +2269,7 @@ async function executeHermesAgent(
 
   // Label the reply with the endpoint that actually answered (primary or
   // fallback). With no remote answer the send-time on-device label stands.
-  const resolvedAnsweredAgent: any = answeredBy;
+  const resolvedAnsweredAgent = answeredBy as AnsweredByInfo | null;
   if (resolvedAnsweredAgent) {
     setMsgModelUsed(
       assistantMsgId,
@@ -2267,8 +2298,8 @@ async function executeDirectChat(
   prefixNotice: string,
   sessionId: string,
   modelId: string,
-  set: any,
-  get: any,
+  set: AppStoreSet,
+  get: AppStoreGet,
   isLive?: boolean
 ) {
   const model = AVAILABLE_MODELS.find((m) => m.id === modelId);
@@ -2408,7 +2439,7 @@ async function executeDirectChat(
 
   // Label the reply with the endpoint that actually answered (primary or
   // fallback). With no remote answer the send-time on-device label stands.
-  const resolvedAnsweredChat: any = answeredBy;
+  const resolvedAnsweredChat = answeredBy as AnsweredByInfo | null;
   if (resolvedAnsweredChat) {
     setMsgModelUsed(
       assistantMsgId,
@@ -2435,8 +2466,8 @@ function updateMsg(
   steps: AgentStep[],
   content: string,
   isStreaming: boolean,
-  set: any,
-  get: any,
+  set: AppStoreSet,
+  get: AppStoreGet,
   mode: 'chat' | 'agent',
   sessionId?: string
 ) {
@@ -2522,7 +2553,7 @@ if (typeof window !== 'undefined') {
   const syncNetworkQuality = () => {
     const wasOffline = !useAppStore.getState().isOnline;
     const isNowOnline = navigator.onLine;
-    const conn = (navigator as any).connection;
+    const conn = (navigator as NavigatorWithConnection).connection;
     const type = conn?.effectiveType || (isNowOnline ? '4g' : 'offline');
     const quality = !isNowOnline ? 'offline' : (type === '4g' || type === '5g' || type === '3g' ? 'fast' : 'slow');
     useAppStore.setState({ networkQuality: quality, isOnline: isNowOnline });
@@ -2542,6 +2573,6 @@ if (typeof window !== 'undefined') {
   if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => {
     useAppStore.setState({ isAppVisible: document.visibilityState === 'visible' });
   });
-  const conn = (navigator as any).connection;
+  const conn = (navigator as NavigatorWithConnection).connection;
   if (conn && typeof conn.addEventListener === 'function') conn.addEventListener('change', syncNetworkQuality);
 }
