@@ -71,8 +71,6 @@ export default function ImageStudio() {
   const selectedModelId = useAppStore((s) => s.selectedModelId);
   const isGenerating = useAppStore((s) => s.isGenerating);
 
-  const [generatedImages, setGeneratedImages] = useState<any[]>([]);
-  const [isGeneratingImages, setIsGeneratingImages] = useState<boolean>(false);
   const [activeSubTab, setActiveSubTab] = useState<'generate' | 'privacy'>('generate');
   const [prompt, setPrompt] = useState('');
   const [negativePrompt, setNegativePrompt] = useState('blurry, deformed, low quality, distorted, extra limbs');
