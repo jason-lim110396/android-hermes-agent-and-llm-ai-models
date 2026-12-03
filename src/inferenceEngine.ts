@@ -36,6 +36,17 @@ function isSseProtocolLine(line: string): boolean {
   return line.startsWith(':') || /^(event|id|retry)\s*:/i.test(line);
 }
 
+function errorText(err: unknown): string {
+  if (err instanceof Error) return err.message;
+  if (typeof err === 'string') return err;
+  if (err == null) return '';
+  try {
+    return String(err);
+  } catch {
+    return '';
+  }
+}
+
 function isCpuWasmModel(spec: ModelSpec | undefined): boolean {
   return spec?.engine === 'cpu-wasm';
 }
@@ -366,7 +377,15 @@ async function streamChatCompletion(
               msg = rawErr;
             } else if (Array.isArray(rawErr)) {
               msg = rawErr
-                .map((e) => (typeof e === 'string' ? e : (e as any)?.message || (e as any)?.msg || JSON.stringify(e)))
+                .map((e) => {
+                  if (typeof e === 'string') return e;
+                  if (e && typeof e === 'object') {
+                    const obj = e as Record<string, unknown>;
+                    if (typeof obj.message === 'string') return obj.message;
+                    if (typeof obj.msg === 'string') return obj.msg;
+                  }
+                  return JSON.stringify(e);
+                })
                 .join('; ');
             } else if (typeof rawErr === 'object' && rawErr !== null) {
               const errObj = rawErr as Record<string, unknown>;
@@ -423,7 +442,15 @@ async function streamChatCompletion(
             delta = rawContent;
           } else if (Array.isArray(rawContent)) {
             delta = rawContent
-              .map((part: any) => (typeof part === 'string' ? part : part?.text || part?.content || ''))
+              .map((part: unknown) => {
+                if (typeof part === 'string') return part;
+                if (part && typeof part === 'object') {
+                  const obj = part as Record<string, unknown>;
+                  if (typeof obj.text === 'string') return obj.text;
+                  if (typeof obj.content === 'string') return obj.content;
+                }
+                return '';
+              })
               .join('');
           } else if (typeof parsed.choices?.[0]?.delta?.text === 'string') {
             delta = parsed.choices[0].delta.text;
@@ -1325,9 +1352,9 @@ export async function callRealLLMInference({
           } catch (_) {}
         }
         return cpuText;
-      } catch (cpuErr: any) {
+      } catch (cpuErr: unknown) {
         if (signal.aborted) throw cpuErr;
-        const errorMsg = cpuErr?.message || String(cpuErr);
+        const errorMsg = errorText(cpuErr);
         const isMemErr = errorMsg.toLowerCase().includes('memory') || errorMsg.toLowerCase().includes('allocation');
         if (isMemErr) {
           triggerMemoryCleanupHint();
@@ -1397,8 +1424,9 @@ export async function callRealLLMInference({
         for await (const chunk of chunks) {
           if (signal.aborted) {
             try {
-              if (typeof (engine as any).interruptGenerate === 'function') {
-                (engine as any).interruptGenerate();
+              const interruptible = engine as unknown as { interruptGenerate?: () => void };
+              if (typeof interruptible.interruptGenerate === 'function') {
+                interruptible.interruptGenerate();
               }
             } catch (_) {}
             throw new Error('Task stopped by user');
@@ -1434,11 +1462,11 @@ export async function callRealLLMInference({
           } catch (_) {}
         }
         return fullGenerated;
-      } catch (webllmError: any) {
+      } catch (webllmError: unknown) {
         if (signal.aborted) throw webllmError;
         console.error(`WebGPU on-device inference error (attempt ${attempt}/${MAX_ATTEMPTS}):`, webllmError);
 
-        const errorMsg = webllmError?.message || String(webllmError);
+        const errorMsg = errorText(webllmError);
         const isBufferRaceError = errorMsg.includes('mapAsync') || errorMsg.includes('GPUBuffer') || errorMsg.includes('unmapped') || errorMsg.includes('device was lost') || errorMsg.includes('Device lost');
         const isMemErr = isBufferRaceError || errorMsg.toLowerCase().includes('out of memory') || errorMsg.toLowerCase().includes('allocation failed');
 
@@ -1605,9 +1633,9 @@ export async function generateOnDeviceAIImage(
         const waitMs = Math.min(2500, Math.max(1000, retrySec * 500));
         await new Promise((r) => setTimeout(r, waitMs));
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       if (signal?.aborted) throw new Error('Task stopped by user');
-      console.warn(`Diffusion attempt ${i + 1} failed:`, err?.message || err);
+      console.warn(`Diffusion attempt ${i + 1} failed:`, errorText(err));
     }
   }
 
