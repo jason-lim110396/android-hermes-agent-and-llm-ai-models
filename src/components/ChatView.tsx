@@ -1003,17 +1003,6 @@ export default function ChatView() {
   const [keyboardHeight, setKeyboardHeight] = useState(0);
   const [isComposerFocused, setIsComposerFocused] = useState(false);
 
-  const [authState, setAuthState] = useState<'signed-out'|'signing-in'|'signed-in'>('signed-out');
-  const [sessionToken, setSessionToken] = useState<string | null>(null);
-
-
-  const [syncStatus, setSyncStatus] = useState<'idle'|'syncing'|'error'>('idle');
-  const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null);
-
-  const [networkStatus, setNetworkStatus] = useState<'online'|'offline'>('online');
-  const [offlineMode, setOfflineMode] = useState<boolean>(false);
-
-
   const [isAwayFromBottom, setIsAwayFromBottom] = useState(false);
   const [unreadStreamingTokens, setUnreadStreamingTokens] = useState(0);
   const lastContentLengthRef = useRef(0);
@@ -1315,7 +1304,7 @@ export default function ChatView() {
   const voiceRequestIdRef = useRef(0);
   const isVoiceMountedRef = useRef(true);
   const isFinalizingVoiceRef = useRef(false);
-  const voiceTimerRef = useRef<any>(null);
+  const voiceTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const audioPlayerRef = useRef<HTMLAudioElement | null>(null);
   const currentTranscriptRef = useRef<string>('');
 
@@ -1632,8 +1621,8 @@ export default function ChatView() {
           });
         }
       }
-    } catch (err: any) {
-      console.warn('Microphone access prompt notice:', err?.message || err);
+    } catch (err: unknown) {
+      console.warn('Microphone access prompt notice:', err instanceof Error ? err.message : String(err));
       // Whatever failed, this request owns no recorder: stop its recognition
       // and get out. Falling through would show the recording bar with a null
       // MediaRecorder, and the user's entire note would be silently discarded
