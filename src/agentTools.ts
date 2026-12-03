@@ -54,11 +54,15 @@ export const AGENT_TOOLS: AgentTool[] = [
         answered.push('DuckDuckGo');
 
         if (resp.ok) {
-          const data = await resp.json();
+          const data = (await resp.json()) as {
+            AbstractText?: string;
+            Answer?: string;
+            RelatedTopics?: Array<{ Text?: string }>;
+          };
           const abstract = data.AbstractText || data.Answer || '';
           const related = (data.RelatedTopics || [])
             .slice(0, 3)
-            .map((t: any) => t.Text)
+            .map((t) => t.Text)
             .filter(Boolean)
             .join('\n- ');
 

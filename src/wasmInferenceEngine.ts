@@ -21,6 +21,21 @@ function getWllamaWasmUrl(): string {
   return '/wllama/wllama.wasm';
 }
 
+function errorText(err: unknown): string {
+  if (err instanceof Error) return err.message;
+  if (typeof err === 'string') return err;
+  if (err == null) return '';
+  try {
+    return String(err);
+  } catch {
+    return '';
+  }
+}
+
+function errorName(err: unknown): string {
+  return err instanceof Error ? err.name : ((err as { name?: string } | null | undefined)?.name || '');
+}
+
 let activeWllama: Wllama | null = null;
 let currentLoadedGgufUrl: string | null = null;
 
@@ -68,7 +83,7 @@ export async function isCpuModelCached(modelId: string): Promise<boolean> {
     const tempWllama = new Wllama({ default: wasmUrl });
     try {
       const models = await tempWllama.modelManager.getModels();
-      const found = models.find((m: any) => m.url === spec.ggufUrl);
+      const found = models.find((m) => m.url === spec.ggufUrl);
       return found ? found.validate() === 'valid' : false;
     } finally {
       try { await tempWllama.exit(); } catch (_) {}
@@ -137,7 +152,7 @@ export async function deleteCpuModelFromCache(modelId: string): Promise<void> {
     const tempWllama = new Wllama({ default: wasmUrl });
     try {
       const models = await tempWllama.modelManager.getModels();
-      const found = models.find((m: any) => m.url === spec.ggufUrl);
+      const found = models.find((m) => m.url === spec.ggufUrl);
       if (found) await found.remove();
     } finally {
       try { await tempWllama.exit(); } catch (_) {}
@@ -218,7 +233,7 @@ async function getOrInitWllamaEngine(
     let isCached = false;
     try {
       const cachedModels = await wllama.modelManager.getModels();
-      const existing = cachedModels.find((m: any) => m.url === spec.ggufUrl);
+      const existing = cachedModels.find((m) => m.url === spec.ggufUrl);
       isCached = Boolean(existing && existing.validate() === 'valid');
     } catch (_) {}
 
@@ -418,7 +433,7 @@ export async function callCpuLLMInference({
       stream: true,
       temperature,
       max_tokens: maxTokens,
-      onData: (chunk: any) => {
+      onData: (chunk) => {
         if (cpuInferenceAborted) return;
         const delta = chunk.choices?.[0]?.delta?.content || '';
         if (delta) {
@@ -434,12 +449,12 @@ export async function callCpuLLMInference({
     if (cpuInferenceAborted) throw new Error('Task stopped by user');
 
     return fullGenerated;
-  } catch (err: any) {
-    if (cpuInferenceAborted || err?.name === 'AbortError' || err?.name === 'WllamaAbortError') {
+  } catch (err: unknown) {
+    if (cpuInferenceAborted || errorName(err) === 'AbortError' || errorName(err) === 'WllamaAbortError') {
       throw new Error('Task stopped by user');
     }
     console.error('CPU (WASM) inference error:', err);
-    const errorMsg = err?.message || String(err);
+    const errorMsg = errorText(err);
     const errorDisplay = `⚠️ **CPU (WASM) Inference Error**\n\n` +
       `Unable to run local CPU model **${spec?.name || modelId}**:\n` +
       `> \`${errorMsg}\`\n\n` +

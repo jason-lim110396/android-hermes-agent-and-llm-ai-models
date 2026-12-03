@@ -37,6 +37,9 @@ import {
   MemoryTelemetry,
 } from '@/utils/memoryGuard';
 
+type ModelFamily = 'all' | 'downloaded' | 'recommended' | 'text' | 'vision' | 'image' | 'voice' | 'embedding';
+type CompareCategory = 'all' | 'text' | 'vision' | 'image' | 'voice' | 'embedding';
+
 export default function ModelHub() {
   const selectedModelId = useAppStore((s) => s.selectedModelId);
   const setSelectedModelId = useAppStore((s) => s.setSelectedModelId);
@@ -71,10 +74,10 @@ export default function ModelHub() {
   };
   const checkCacheStatus = useAppStore((s) => s.checkCacheStatus);
 
-  const [selectedFamily, setSelectedFamily] = useState<'all' | 'downloaded' | 'recommended' | 'text' | 'vision' | 'image' | 'voice' | 'embedding'>('all');
+  const [selectedFamily, setSelectedFamily] = useState<ModelFamily>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [showCompareModal, setShowCompareModal] = useState(false);
-  const [compareCategory, setCompareCategory] = useState<'all' | 'text' | 'vision' | 'image' | 'voice' | 'embedding'>('all');
+  const [compareCategory, setCompareCategory] = useState<CompareCategory>('all');
   const [compareViewMode, setCompareViewMode] = useState<'cards' | 'table'>('cards');
   // Purpose-filter dropdown (decluttering PR): replaces the horizontal
   // scrolling pill row.
@@ -270,7 +273,7 @@ export default function ModelHub() {
   ];
   const activePurpose = purposeFilters.find((c) => c.id === selectedFamily) || purposeFilters[0];
 
-  const handleSelectFamily = (familyId: 'all' | 'downloaded' | 'recommended' | 'text' | 'vision' | 'image' | 'voice' | 'embedding') => {
+  const handleSelectFamily = (familyId: ModelFamily) => {
     setSelectedFamily(familyId);
     setShowPurposeFilter(false);
 
@@ -580,7 +583,7 @@ export default function ModelHub() {
                   return (
                     <button
                       key={catItem.id}
-                      onClick={() => handleSelectFamily(catItem.id as any)}
+                      onClick={() => handleSelectFamily(catItem.id as ModelFamily)}
                       className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-left text-xs font-semibold transition-all cursor-pointer ${
                         isActive
                           ? 'bg-cyan-500/20 text-cyan-300 font-bold border border-cyan-500/40'
@@ -903,7 +906,7 @@ export default function ModelHub() {
                         key={tab.id}
                         onClick={() => {
                           triggerHaptic(10);
-                          setCompareCategory(tab.id as any);
+                          setCompareCategory(tab.id as CompareCategory);
                         }}
                         className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
                           compareCategory === tab.id

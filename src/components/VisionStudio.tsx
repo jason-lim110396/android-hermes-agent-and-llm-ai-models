@@ -102,6 +102,8 @@ function readSvgTextNodes(dataUrl: string): string[] {
   }
 }
 
+type DiffMode = 'slider' | 'side-by-side' | 'difference' | 'onion';
+
 export default function VisionStudio() {
   const selectedModelId = useAppStore((s) => s.selectedModelId);
   const sendMessage = useAppStore((s) => s.sendMessage);
@@ -211,7 +213,7 @@ export default function VisionStudio() {
   };
 
   // Visual Diff & Comparison State
-  const [diffMode, setDiffMode] = useState<'slider' | 'side-by-side' | 'difference' | 'onion'>('slider');
+  const [diffMode, setDiffMode] = useState<DiffMode>('slider');
   const [sliderPosition, setSliderPosition] = useState<number>(50);
   const [onionOpacity, setOnionOpacity] = useState<number>(50);
   const [diffImageA, setDiffImageA] = useState<string>('https://images.unsplash.com/photo-1555066931-4365d14bab8c?w=600&auto=format&fit=crop&q=80');
@@ -1512,7 +1514,7 @@ export default function VisionStudio() {
               ].map((m) => (
                 <button
                   key={m.id}
-                  onClick={() => setDiffMode(m.id as any)}
+                  onClick={() => setDiffMode(m.id as DiffMode)}
                   className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer whitespace-nowrap border ${
                     diffMode === m.id
                       ? 'bg-violet-600 text-white border-violet-500 shadow-sm'
