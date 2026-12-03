@@ -45,8 +45,6 @@ interface BenchmarkResult {
 
 export default function BenchmarkStudio() {
   const hardwareProfile = useAppStore((s) => s.hardwareProfile);
-  const [benchmarkRuns, setBenchmarkRuns] = useState<any[]>([]);
-  const [isBenchmarking, setIsBenchmarking] = useState<boolean>(false);
   const [isRunning, setIsRunning] = useState(false);
   const [progress, setProgress] = useState(0);
   const [testStage, setTestStage] = useState('');
