@@ -39,6 +39,42 @@ interface SensorSpatialModalProps {
   onAuditWithAgent?: (prompt: string) => void;
 }
 
+interface BatteryLike {
+  level: number;
+  charging: boolean;
+  chargingTime: number;
+  dischargingTime: number;
+  addEventListener: (type: string, listener: () => void) => void;
+  removeEventListener: (type: string, listener: () => void) => void;
+}
+
+interface NetworkConnectionLike {
+  effectiveType?: string;
+  downlink?: number;
+  rtt?: number;
+  saveData?: boolean;
+  addEventListener: (type: string, listener: () => void) => void;
+  removeEventListener: (type: string, listener: () => void) => void;
+}
+
+interface AmbientLightSensorLike {
+  illuminance: number;
+  addEventListener: (type: string, listener: () => void) => void;
+  start: () => void;
+  stop: () => void;
+}
+
+interface NavigatorWithBattery extends Navigator {
+  getBattery?: () => Promise<BatteryLike>;
+  connection?: NetworkConnectionLike;
+  mozConnection?: NetworkConnectionLike;
+  webkitConnection?: NetworkConnectionLike;
+}
+
+interface WindowWithAmbientLight extends Window {
+  AmbientLightSensor?: new () => AmbientLightSensorLike;
+}
+
 export default function SensorSpatialModal({
   isOpen,
   onClose,
@@ -120,48 +156,51 @@ export default function SensorSpatialModal({
     if (!isOpen) return;
 
     let cancelled = false;
-    let batt: any = null;
+    let batt: BatteryLike | null = null;
     let updateBatt: (() => void) | null = null;
-    let conn: any = null;
+    let conn: NetworkConnectionLike | null = null;
     let updateConn: (() => void) | null = null;
-    let ambientSensor: any = null;
+    let ambientSensor: AmbientLightSensorLike | null = null;
+    const nav = navigator as NavigatorWithBattery;
     setGpsStatus('acquiring');
 
     // 1. Battery API
-    if (typeof navigator !== 'undefined' && 'getBattery' in navigator) {
-      (navigator as any).getBattery().then((b: any) => {
+    if (typeof navigator !== 'undefined' && nav.getBattery) {
+      nav.getBattery().then((b) => {
         if (cancelled) return;
         batt = b;
+        const battery = b;
         updateBatt = () => {
           setBatteryState({
-            level: Math.round(batt.level * 100),
-            charging: batt.charging,
-            chargingTime: batt.chargingTime || 0,
-            dischargingTime: batt.dischargingTime || 0,
+            level: Math.round(battery.level * 100),
+            charging: battery.charging,
+            chargingTime: battery.chargingTime || 0,
+            dischargingTime: battery.dischargingTime || 0,
           });
         };
         updateBatt();
-        if (typeof batt !== 'undefined') batt.addEventListener('levelchange', updateBatt);
-        if (typeof batt !== 'undefined') batt.addEventListener('chargingchange', updateBatt);
+        battery.addEventListener('levelchange', updateBatt);
+        battery.addEventListener('chargingchange', updateBatt);
       }).catch(() => {});
     }
 
     // 2. Network Info API
     if (typeof navigator !== 'undefined') {
-      const c = (navigator as any).connection || (navigator as any).mozConnection || (navigator as any).webkitConnection;
+      const c = nav.connection || nav.mozConnection || nav.webkitConnection;
       if (c) {
         conn = c;
+        const connection = c;
         updateConn = () => {
           setNetworkInfo({
-            effectiveType: conn.effectiveType ? conn.effectiveType.toUpperCase() : '5G',
-            downlink: conn.downlink || 52.4,
-            rtt: conn.rtt || 18,
-            saveData: !!conn.saveData,
+            effectiveType: connection.effectiveType ? connection.effectiveType.toUpperCase() : '5G',
+            downlink: connection.downlink || 52.4,
+            rtt: connection.rtt || 18,
+            saveData: !!connection.saveData,
             online: navigator.onLine,
           });
         };
         updateConn();
-        if (typeof conn !== 'undefined') conn.addEventListener('change', updateConn);
+        connection.addEventListener('change', updateConn);
       }
     }
 
@@ -219,9 +258,10 @@ export default function SensorSpatialModal({
     }
 
     // 5. Ambient Lux simulation / Sensor API
-    if (typeof window !== 'undefined' && 'AmbientLightSensor' in window) {
+    const AmbientLightSensorCtor = (window as WindowWithAmbientLight).AmbientLightSensor;
+    if (typeof window !== 'undefined' && AmbientLightSensorCtor) {
       try {
-        const sensor = new (window as any).AmbientLightSensor();
+        const sensor = new AmbientLightSensorCtor();
         ambientSensor = sensor;
         if (typeof sensor !== 'undefined') sensor.addEventListener('reading', () => {
           const lux = sensor.illuminance;
