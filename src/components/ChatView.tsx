@@ -1571,7 +1571,7 @@ export default function ChatView() {
           // 3. Connect Web Audio API Analyser for real-time waveform visualization
           try {
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            const AudioCtxClass = window.AudioContext || (window as any).webkitAudioContext;
+            const AudioCtxClass = window.AudioContext || window.webkitAudioContext;
             if (AudioCtxClass) {
               const ctx = new AudioCtxClass();
               const source = ctx.createMediaStreamSource(stream);

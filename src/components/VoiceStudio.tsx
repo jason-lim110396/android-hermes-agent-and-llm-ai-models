@@ -76,6 +76,10 @@ const TRANSLATION_LANGUAGES = [
   { code: 'pt', name: 'Portuguese', flag: '🇧🇷' },
 ];
 
+type DspPreset = 'studio' | 'street' | 'whisper' | 'custom';
+type CloneFormant = 'warm' | 'crisp' | 'deep' | 'fast';
+type VocoderPreset = 'cyberpunk' | 'cyborg' | 'subbass' | 'helium' | 'radio' | 'cosmic' | 'custom';
+
 export default function VoiceStudio() {
   const stopSpeaking = useAppStore((s) => s.stopSpeaking);
   const isSpeaking = useAppStore((s) => s.isSpeaking);
@@ -108,9 +112,9 @@ export default function VoiceStudio() {
   const [echoCancellation, setEchoCancellation] = useState(true);
   const [noiseSuppression, setNoiseSuppression] = useState(true);
   const [highPassHz, setHighPassHz] = useState(80);
-  const [dspPreset, setDspPreset] = useState<'studio' | 'street' | 'whisper'>('studio');
+  const [dspPreset, setDspPreset] = useState<DspPreset>('studio');
 
-  const applyDspPreset = (preset: 'studio' | 'street' | 'whisper') => {
+  const applyDspPreset = (preset: Exclude<DspPreset, 'custom'>) => {
     setDspPreset(preset);
     if (preset === 'studio') {
       setNoiseGateDb(-42);
@@ -168,7 +172,7 @@ export default function VoiceStudio() {
   };
 
   // Vocoder & Pitch Shifter DSP State
-  const [vocoderPreset, setVocoderPreset] = useState<'cyberpunk' | 'cyborg' | 'subbass' | 'helium' | 'radio' | 'cosmic'>('cyberpunk');
+  const [vocoderPreset, setVocoderPreset] = useState<VocoderPreset>('cyberpunk');
   const [pitchSemitones, setPitchSemitones] = useState<number>(-4);
   const [carrierFreqHz, setCarrierFreqHz] = useState<number>(120);
   const [ringModDepth, setRingModDepth] = useState<number>(65);
@@ -178,7 +182,7 @@ export default function VoiceStudio() {
   const [vocoderFeedback, setVocoderFeedback] = useState<string | null>(null);
   const vocoderFeedbackTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
-  const applyVocoderPreset = (preset: 'cyberpunk' | 'cyborg' | 'subbass' | 'helium' | 'radio' | 'cosmic') => {
+  const applyVocoderPreset = (preset: Exclude<VocoderPreset, 'custom'>) => {
     setVocoderPreset(preset);
     if (preset === 'cyberpunk') {
       setPitchSemitones(-3);
@@ -257,7 +261,7 @@ export default function VoiceStudio() {
     triggerHaptic(30);
 
     try {
-      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (AudioCtx) {
         const ctx = new AudioCtx();
         auditionAudioCtxRef.current = ctx;
@@ -329,7 +333,7 @@ export default function VoiceStudio() {
   const [cloneGender, setCloneGender] = useState('Neutral');
   const [clonePitch, setClonePitch] = useState(1.0);
   const [cloneRate, setCloneRate] = useState(1.0);
-  const [cloneFormant, setCloneFormant] = useState<'warm' | 'crisp' | 'deep' | 'fast'>('warm');
+  const [cloneFormant, setCloneFormant] = useState<CloneFormant>('warm');
   const [saveSuccessMsg, setSaveSuccessMsg] = useState<string | null>(null);
   const [silenceTimeoutSec, setSilenceTimeoutSec] = useState<number>(3);
   const silenceDetectorRef = useRef<SilenceDetector | null>(null);
@@ -664,7 +668,7 @@ export default function VoiceStudio() {
     }
   };
 
-  const handleApplyFormantPreset = (type: 'warm' | 'crisp' | 'deep' | 'fast') => {
+  const handleApplyFormantPreset = (type: CloneFormant) => {
     setCloneFormant(type);
     if (type === 'deep') {
       setClonePitch(0.8);
@@ -1345,7 +1349,7 @@ export default function VoiceStudio() {
                   value={noiseGateDb}
                   onChange={(e) => {
                     setNoiseGateDb(parseInt(e.target.value));
-                    setDspPreset('custom' as any);
+                    setDspPreset('custom');
                   }}
                   className="w-full accent-amber-500 cursor-pointer"
                 />
@@ -1610,15 +1614,15 @@ export default function VoiceStudio() {
                   Acoustic Timbre & Formant Filter
                 </label>
                 <div className="grid grid-cols-4 gap-1.5">
-                  {[
+                  {([
                     { id: 'warm', label: 'Warm', desc: 'Balanced chest tone' },
                     { id: 'crisp', label: 'Crisp', desc: 'High articulate' },
                     { id: 'deep', label: 'Deep', desc: 'Authoritative' },
                     { id: 'fast', label: 'Fast', desc: 'High-tempo' },
-                  ].map((f) => (
+                  ] as const).map((f) => (
                     <button
                       key={f.id}
-                      onClick={() => handleApplyFormantPreset(f.id as any)}
+                      onClick={() => handleApplyFormantPreset(f.id)}
                       className={`p-1.5 rounded-xl border text-center transition-all cursor-pointer ${
                         cloneFormant === f.id
                           ? 'bg-cyan-500/20 border-cyan-500 text-cyan-300 font-bold shadow-sm'
@@ -1714,17 +1718,17 @@ export default function VoiceStudio() {
             <div className="space-y-1.5">
               <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Acoustic Presets</span>
               <div className="grid grid-cols-2 gap-2">
-                {[
+                {([
                   { id: 'cyberpunk', name: '⚡ Cyberpunk 2077', desc: 'Johnny Silverhand style distorted synth' },
                   { id: 'cyborg', name: '🤖 Mecha Cyborg', desc: '8-band ring modulated robotic voice' },
                   { id: 'subbass', name: '🌌 Deep AI Titan', desc: '-8 semitone sub-bass resonant authority' },
                   { id: 'helium', name: '🎈 Helium Android', desc: '+7 semitone high-register formant' },
                   { id: 'radio', name: '📻 Tactical Radio', desc: 'Lo-Fi telephone bandpass filter' },
                   { id: 'cosmic', name: '✨ Cosmic Reverb', desc: 'Ethereal stereo delay with wet space' },
-                ].map((p) => (
+                ] as const).map((p) => (
                   <button
                     key={p.id}
-                    onClick={() => applyVocoderPreset(p.id as any)}
+                    onClick={() => applyVocoderPreset(p.id)}
                     className={`p-2 rounded-xl border text-left cursor-pointer transition-all ${
                       vocoderPreset === p.id
                         ? 'bg-violet-500/15 border-violet-500/50 text-violet-300 shadow-sm'
@@ -1764,7 +1768,7 @@ export default function VoiceStudio() {
                   value={pitchSemitones}
                   onChange={(e) => {
                     setPitchSemitones(parseInt(e.target.value));
-                    setVocoderPreset('custom' as any);
+                    setVocoderPreset('custom');
                   }}
                   className="w-full accent-violet-500 cursor-pointer"
                 />
@@ -1784,7 +1788,7 @@ export default function VoiceStudio() {
                   value={carrierFreqHz}
                   onChange={(e) => {
                     setCarrierFreqHz(parseInt(e.target.value));
-                    setVocoderPreset('custom' as any);
+                    setVocoderPreset('custom');
                   }}
                   className="w-full accent-violet-500 cursor-pointer"
                 />
@@ -1804,7 +1808,7 @@ export default function VoiceStudio() {
                   value={ringModDepth}
                   onChange={(e) => {
                     setRingModDepth(parseInt(e.target.value));
-                    setVocoderPreset('custom' as any);
+                    setVocoderPreset('custom');
                   }}
                   className="w-full accent-fuchsia-500 cursor-pointer"
                 />
@@ -1824,7 +1828,7 @@ export default function VoiceStudio() {
                   value={distortionDrive}
                   onChange={(e) => {
                     setDistortionDrive(parseFloat(e.target.value));
-                    setVocoderPreset('custom' as any);
+                    setVocoderPreset('custom');
                   }}
                   className="w-full accent-fuchsia-500 cursor-pointer"
                 />
@@ -1844,7 +1848,7 @@ export default function VoiceStudio() {
                   value={reverbWet}
                   onChange={(e) => {
                     setReverbWet(parseInt(e.target.value));
-                    setVocoderPreset('custom' as any);
+                    setVocoderPreset('custom');
                   }}
                   className="w-full accent-violet-500 cursor-pointer"
                 />
@@ -1910,7 +1914,7 @@ export default function VoiceStudio() {
                   triggerHaptic([30, 20, 30]);
 
                   try {
-                    const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
+                    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
                     if (AudioContextClass) {
                       const ctx = new AudioContextClass();
                       const osc = ctx.createOscillator();
