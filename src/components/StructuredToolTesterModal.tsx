@@ -71,7 +71,7 @@ export default function StructuredToolTesterModal({ isOpen, onClose }: Structure
             description: p.description,
           };
           return acc;
-        }, {} as Record<string, any>),
+        }, {} as Record<string, unknown>),
         required: currentTool.parameters.filter((p) => p.required).map((p) => p.name),
       },
     },
@@ -178,7 +178,7 @@ export default function StructuredToolTesterModal({ isOpen, onClose }: Structure
     const startTime = performance.now();
 
     try {
-      const args: Record<string, any> = {};
+      const args: Record<string, unknown> = {};
       currentTool.parameters.forEach((p) => {
         args[p.name] = paramInputs[p.name] || '';
       });
@@ -189,9 +189,9 @@ export default function StructuredToolTesterModal({ isOpen, onClose }: Structure
       setExecResult(res);
       setExecDuration(elapsed);
       triggerHaptic(30);
-    } catch (err: any) {
+    } catch (err: unknown) {
       if (selectedToolIndexRef.current !== runToolIndex) return;
-      setExecResult(`Error executing tool: ${err?.message || err}`);
+      setExecResult(`Error executing tool: ${err instanceof Error ? err.message : String(err)}`);
       setExecDuration(Math.round(performance.now() - startTime));
     } finally {
       setIsExecuting(false);
@@ -199,7 +199,7 @@ export default function StructuredToolTesterModal({ isOpen, onClose }: Structure
   };
 
   const handleDispatchToHermes = () => {
-    const args: Record<string, any> = {};
+    const args: Record<string, unknown> = {};
     currentTool.parameters.forEach((p) => {
       args[p.name] = paramInputs[p.name] || '';
     });
