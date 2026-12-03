@@ -149,17 +149,6 @@ export default function SettingsView() {
   const clearFallbackNotice = useAppStore((s) => s.clearFallbackNotice);
   const [newEndpoint, setNewEndpoint] = useState('');
 
-
-  const [securityHeaders, setSecurityHeaders] = useState<boolean>(true);
-  const [cspEnabled, setCspEnabled] = useState<boolean>(true);
-
-  const [storageQuota, setStorageQuota] = useState<number>(0);
-  const [storageUsed, setStorageUsed] = useState<number>(0);
-
-
-  const [analyticsEvents, setAnalyticsEvents] = useState<any[]>([]);
-  const [optInAnalytics, setOptInAnalytics] = useState<boolean>(false);
-
   const [newKey, setNewKey] = useState('');
   const [newModel, setNewModel] = useState('');
   const [newLabel, setNewLabel] = useState('');
@@ -429,8 +418,9 @@ export default function SettingsView() {
       } else {
         setTestResult({ ok: false, message: `Server replied with HTTP ${res.status} (${latency}ms)` });
       }
-    } catch (err: any) {
-      setTestResult({ ok: false, message: `Connection failed: ${err?.message || 'Host unreachable or CORS blocked'}` });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      setTestResult({ ok: false, message: `Connection failed: ${message || 'Host unreachable or CORS blocked'}` });
     } finally {
       setIsTestingEndpoint(false);
     }
@@ -486,12 +476,14 @@ export default function SettingsView() {
           [targetId]: { ok: false, message: `HTTP ${res.status} (${latency}ms)` },
         }));
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const name = err instanceof Error ? err.name : '';
+      const message = err instanceof Error ? err.message : String(err);
       setFallbackTestResults((prev) => ({
         ...prev,
         [targetId]: {
           ok: false,
-          message: err?.name === 'AbortError' ? 'Timed out (4s)' : (err?.message || 'Unreachable'),
+          message: name === 'AbortError' ? 'Timed out (4s)' : (message || 'Unreachable'),
         },
       }));
     } finally {
@@ -543,15 +535,20 @@ export default function SettingsView() {
       if (apiKey.trim()) headers['Authorization'] = 'Bearer ' + apiKey.trim();
       const res = await fetch(targetUrl, { headers, signal: ctrl.signal });
       if (!res.ok) throw new Error('HTTP ' + res.status);
-      const data = await res.json();
-      const ids = (data?.data || data?.models || []).map((m: any) => m?.id || m?.name).filter(Boolean);
+      const data = (await res.json()) as {
+        data?: Array<{ id?: string; name?: string }>;
+        models?: Array<{ id?: string; name?: string }>;
+      };
+      const ids = (data?.data || data?.models || []).map((m) => m?.id || m?.name).filter((id): id is string => Boolean(id));
       setProviderModels(ids);
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const name = err instanceof Error ? err.name : '';
+      const message = err instanceof Error ? err.message : String(err);
       setProviderModels([]);
       setProviderModelsError(
-        err?.name === 'AbortError'
+        name === 'AbortError'
           ? 'Endpoint did not respond within 6s. Check the URL or your connection.'
-          : `Could not fetch provider models: ${err?.message || 'network unreachable'}`
+          : `Could not fetch provider models: ${message || 'network unreachable'}`
       );
     } finally {
       clearTimeout(timeoutId);
@@ -785,8 +782,9 @@ export default function SettingsView() {
     }
     try {
       new RegExp(newRulePattern.trim());
-    } catch (e: any) {
-      setRuleError(`Invalid regex syntax: ${e?.message || 'Pattern error'}`);
+    } catch (e: unknown) {
+      const message = e instanceof Error ? e.message : String(e);
+      setRuleError(`Invalid regex syntax: ${message || 'Pattern error'}`);
       return;
     }
     const newRule: FirewallCustomRule = {
@@ -1967,15 +1965,15 @@ export default function SettingsView() {
           <div className="space-y-1.5">
             <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">Firewall Defense Policy</span>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              {[
+              {([
                 { id: 'balanced', name: 'Balanced', desc: 'Delimiter strip & sandboxing' },
                 { id: 'strict', name: 'Strict Zero-Trust', desc: 'Outright block on triggers' },
                 { id: 'privacy', name: 'Privacy & Token Mask', desc: 'Auto-redact PII & secret keys' },
                 { id: 'audit', name: 'Audit Only', desc: 'Log threats without mutate' },
-              ].map((p) => (
+              ] as const).map((p) => (
                 <button
                   key={p.id}
-                  onClick={() => handleSelectPolicy(p.id as any)}
+                  onClick={() => handleSelectPolicy(p.id)}
                   className={`p-2 rounded-xl border text-left cursor-pointer transition-all ${
                     firewallPolicy === p.id
                       ? 'bg-rose-500/15 border-rose-500/50 text-rose-300 shadow-sm'
@@ -2086,7 +2084,7 @@ export default function SettingsView() {
                       />
                       <select
                         value={newRuleSeverity}
-                        onChange={(e) => setNewRuleSeverity(e.target.value as any)}
+                        onChange={(e) => setNewRuleSeverity(e.target.value as 'critical' | 'high' | 'medium')}
                         className="bg-zinc-950 border border-zinc-800 rounded-lg px-2 py-1 text-xs text-zinc-300 focus:outline-none"
                       >
                         <option value="critical">Critical</option>
