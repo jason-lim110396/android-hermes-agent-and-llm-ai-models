@@ -1469,14 +1469,11 @@ export default function ChatView() {
           if (live) setInputVal(live);
           if (isAutoSendOnSilence) silenceDetectorRef.current?.reset();
         },
-        onFinal: (text) => {
+        onFinal: () => {
           if (!isCurrent()) return;
-          const clean = text.trim();
-          if (!clean) return;
-          currentTranscriptRef.current = currentTranscriptRef.current
-            ? `${currentTranscriptRef.current} ${clean}`
-            : clean;
-          setInputVal(currentTranscriptRef.current);
+          // `onUpdate` carries `finalText` including this segment (before or
+          // after `onFinal`, by engine). Appending `onFinal` again would
+          // render/store it twice; this remains a completion signal.
         },
         onError: (failure) => {
           if (!isCurrent()) return;
