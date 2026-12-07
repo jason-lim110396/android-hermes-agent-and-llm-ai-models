@@ -47,8 +47,8 @@ export function getNetworkTelemetry(): NetworkTelemetry {
   const online = navigator.onLine;
   const conn = navigatorExtras().connection;
   const effectiveType = conn?.effectiveType || (online ? '4g' : null);
-  const rttMs = typeof conn?.rtt === 'number' && conn.rtt > 0 ? conn.rtt : null;
-  const downlinkMbps = typeof conn?.downlink === 'number' && conn.downlink > 0 ? conn.downlink : null;
+  const rttMs = typeof conn?.rtt === 'number' && Number.isFinite(conn.rtt) && conn.rtt > 0 ? conn.rtt : null;
+  const downlinkMbps = typeof conn?.downlink === 'number' && Number.isFinite(conn.downlink) && conn.downlink > 0 ? conn.downlink : null;
   const saveData = Boolean(conn?.saveData);
 
   const quality: 'fast' | 'slow' | 'offline' = !online
