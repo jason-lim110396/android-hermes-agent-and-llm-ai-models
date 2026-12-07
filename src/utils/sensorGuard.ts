@@ -90,7 +90,11 @@ export function loadCalibrationOffset(): SpatialCalibrationOffset | null {
     const raw = localStorage.getItem(STORAGE_KEY_CALIBRATION);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
-    if (typeof parsed?.alpha === 'number' && typeof parsed?.beta === 'number' && typeof parsed?.gamma === 'number') {
+    if (
+      typeof parsed?.alpha === 'number' && Number.isFinite(parsed.alpha) &&
+      typeof parsed?.beta === 'number' && Number.isFinite(parsed.beta) &&
+      typeof parsed?.gamma === 'number' && Number.isFinite(parsed.gamma)
+    ) {
       return parsed;
     }
   } catch (_) {}
