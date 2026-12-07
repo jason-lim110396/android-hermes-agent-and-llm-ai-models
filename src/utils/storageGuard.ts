@@ -23,7 +23,7 @@ export interface HeadroomCheckResult {
  * Checks if the available storage in GB is enough for the requested storage.
  */
 export function hasEnoughStorage(availableGB: number, requiredGB: number): boolean {
-  return availableGB >= requiredGB;
+  return Number.isFinite(availableGB) && Number.isFinite(requiredGB) && availableGB >= requiredGB;
 }
 
 /**
@@ -55,10 +55,10 @@ export async function getStorageQuotaReport(): Promise<StorageQuotaReport> {
 
         const usageDetails = (est as StorageEstimate & { usageDetails?: { indexedDB?: number; caches?: number } }).usageDetails;
         if (usageDetails) {
-          if (typeof usageDetails.indexedDB === 'number') {
+          if (typeof usageDetails.indexedDB === 'number' && Number.isFinite(usageDetails.indexedDB)) {
             indexedDbMB = +(usageDetails.indexedDB / (1024 * 1024)).toFixed(1);
           }
-          if (typeof usageDetails.caches === 'number') {
+          if (typeof usageDetails.caches === 'number' && Number.isFinite(usageDetails.caches)) {
             cachesMB = +(usageDetails.caches / (1024 * 1024)).toFixed(1);
           }
         }
@@ -113,6 +113,15 @@ export async function requestStoragePersistence(): Promise<boolean> {
  * Leaves at least 500MB safety buffer.
  */
 export async function checkStorageHeadroom(requiredMB: number): Promise<HeadroomCheckResult> {
+  if (!Number.isFinite(requiredMB)) {
+    return {
+      canFit: false,
+      remainingAfterMB: 0,
+      status: 'insufficient',
+      recommendation: 'Required storage must be a finite number.',
+    };
+  }
+
   const report = await getStorageQuotaReport();
   const availableMB = report.availableGB * 1024;
   const safetyBufferMB = 500;
