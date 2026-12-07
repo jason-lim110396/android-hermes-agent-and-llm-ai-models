@@ -15,7 +15,7 @@ export interface SpatialCalibrationOffset {
 export interface GForceMetrics {
   magnitudeMs2: number;
   magnitudeG: number;
-  status: 'microgravity' | 'normal' | 'dynamic' | 'high';
+  status: 'microgravity' | 'normal' | 'dynamic' | 'high' | 'invalid';
   label: string;
 }
 
@@ -42,6 +42,13 @@ export function applyCalibrationOffset(
   offset: SpatialCalibrationOffset | null
 ): SpatialOrientation {
   if (!offset) return raw;
+  if (
+    !Number.isFinite(offset.alpha) ||
+    !Number.isFinite(offset.beta) ||
+    !Number.isFinite(offset.gamma)
+  ) {
+    return raw;
+  }
 
   return {
     alpha: +(normalizeDegrees(raw.alpha - offset.alpha)).toFixed(1),
@@ -54,6 +61,20 @@ export function applyCalibrationOffset(
  * Calculate instantaneous total acceleration magnitude in m/s² and G-forces (where 1G ≈ 9.80665 m/s²).
  */
 export function calculateGForce(acc: { x: number; y: number; z: number }): GForceMetrics {
+  if (
+    !acc ||
+    !Number.isFinite(acc.x) ||
+    !Number.isFinite(acc.y) ||
+    !Number.isFinite(acc.z)
+  ) {
+    return {
+      magnitudeMs2: 0,
+      magnitudeG: 0,
+      status: 'invalid',
+      label: 'No valid acceleration reading',
+    };
+  }
+
   const magnitudeMs2 = +(Math.sqrt(acc.x * acc.x + acc.y * acc.y + acc.z * acc.z)).toFixed(2);
   const magnitudeG = +(magnitudeMs2 / 9.80665).toFixed(2);
 
@@ -79,6 +100,14 @@ export function calculateGForce(acc: { x: number; y: number; z: number }): GForc
 
 export function saveCalibrationOffset(offset: SpatialCalibrationOffset): void {
   if (typeof window === 'undefined' || !window.localStorage) return;
+  if (
+    !offset ||
+    !Number.isFinite(offset.alpha) ||
+    !Number.isFinite(offset.beta) ||
+    !Number.isFinite(offset.gamma)
+  ) {
+    return;
+  }
   try {
     localStorage.setItem(STORAGE_KEY_CALIBRATION, JSON.stringify(offset));
   } catch (_) {}
