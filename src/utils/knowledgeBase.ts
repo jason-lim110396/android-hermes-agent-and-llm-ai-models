@@ -69,6 +69,7 @@ export function loadKnowledgeDocs(): KnowledgeDoc[] {
     if (!raw) return DEFAULT_KNOWLEDGE_DOCS;
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return DEFAULT_KNOWLEDGE_DOCS;
+    if (parsed.length === 0) return [];
     const docs = parsed.filter(isValidKnowledgeDoc);
     return docs.length > 0 ? docs : DEFAULT_KNOWLEDGE_DOCS;
   } catch {
