@@ -39,6 +39,10 @@ interface SensorSpatialModalProps {
   onAuditWithAgent?: (prompt: string) => void;
 }
 
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
 interface BatteryLike {
   level: number;
   charging: boolean;
@@ -206,7 +210,7 @@ export default function SensorSpatialModal({
 
     // 3. Device Orientation & Motion
     const handleOrientation = (e: DeviceOrientationEvent) => {
-      if (e.alpha !== null && e.beta !== null && e.gamma !== null) {
+      if (isFiniteNumber(e.alpha) && isFiniteNumber(e.beta) && isFiniteNumber(e.gamma)) {
         const alpha = +e.alpha.toFixed(1);
         orientationAlphaRef.current = alpha;
         setRawOrientation({
@@ -218,11 +222,15 @@ export default function SensorSpatialModal({
     };
 
     const handleMotion = (e: DeviceMotionEvent) => {
-      if (e.accelerationIncludingGravity) {
+      const acceleration = e.accelerationIncludingGravity;
+      if (acceleration) {
+        const x = isFiniteNumber(acceleration.x) ? acceleration.x : 0;
+        const y = isFiniteNumber(acceleration.y) ? acceleration.y : 0;
+        const z = isFiniteNumber(acceleration.z) ? acceleration.z : 9.81;
         setMotionAcc({
-          x: +(e.accelerationIncludingGravity.x || 0).toFixed(2),
-          y: +(e.accelerationIncludingGravity.y || 0).toFixed(2),
-          z: +(e.accelerationIncludingGravity.z || 9.81).toFixed(2),
+          x: +x.toFixed(2),
+          y: +y.toFixed(2),
+          z: +z.toFixed(2),
         });
       }
     };
