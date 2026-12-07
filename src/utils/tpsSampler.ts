@@ -19,11 +19,11 @@ export function calculateThroughputStats(
   width = 36,
   height = 14
 ): ThroughputStats {
-  const finiteSamples = Array.isArray(samples)
-    ? samples.filter((sample) => Number.isFinite(sample))
+  const validSamples = Array.isArray(samples)
+    ? samples.filter((sample) => Number.isFinite(sample) && sample >= 0)
     : [];
 
-  if (finiteSamples.length === 0) {
+  if (validSamples.length === 0) {
     return {
       current: 0,
       peak: 0,
@@ -33,22 +33,22 @@ export function calculateThroughputStats(
     };
   }
 
-  const current = finiteSamples[finiteSamples.length - 1];
+  const current = validSamples[validSamples.length - 1];
   let peak = 0;
   let sum = 0;
 
-  for (const s of finiteSamples) {
+  for (const s of validSamples) {
     if (s > peak) peak = s;
     sum += s;
   }
 
-  const avg = +(sum / finiteSamples.length).toFixed(1);
+  const avg = +(sum / validSamples.length).toFixed(1);
   const maxVal = Math.max(peak, 1.0);
   const paddingY = 2;
   const drawHeight = height - paddingY * 2;
 
-  if (finiteSamples.length === 1) {
-    const y = +(height - paddingY - (finiteSamples[0] / maxVal) * drawHeight).toFixed(1);
+  if (validSamples.length === 1) {
+    const y = +(height - paddingY - (validSamples[0] / maxVal) * drawHeight).toFixed(1);
     return {
       current,
       peak,
@@ -58,8 +58,8 @@ export function calculateThroughputStats(
     };
   }
 
-  const points = finiteSamples.map((val, idx) => {
-    const x = +((idx / (finiteSamples.length - 1)) * width).toFixed(1);
+  const points = validSamples.map((val, idx) => {
+    const x = +((idx / (validSamples.length - 1)) * width).toFixed(1);
     const normalizedY = Math.min(1, Math.max(0, val / maxVal));
     const y = +(height - paddingY - normalizedY * drawHeight).toFixed(1);
     return `${x},${y}`;
@@ -69,7 +69,7 @@ export function calculateThroughputStats(
     current,
     peak,
     avg,
-    samplesCount: finiteSamples.length,
+    samplesCount: validSamples.length,
     sparklinePolyline: points.join(' '),
   };
 }
