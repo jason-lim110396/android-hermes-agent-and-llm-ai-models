@@ -225,14 +225,16 @@ export default function FileSearchStudio() {
   // Document Chunking Pipeline
   const allChunks: DocChunk[] = useMemo(() => {
     const list: DocChunk[] = [];
+    const requestedChunkSize = Number.isFinite(chunkSize) ? Math.floor(chunkSize) : 50;
+    const safeChunkSize = Math.max(1, requestedChunkSize);
+    const overlap = Math.min(10, safeChunkSize - 1);
     knowledgeDocs.forEach((doc) => {
       const words = doc.content.split(/\s+/).filter(Boolean);
-      const overlap = 10;
       let start = 0;
       let chunkIdx = 1;
 
       while (start < words.length) {
-        const slice = words.slice(start, start + chunkSize);
+        const slice = words.slice(start, start + safeChunkSize);
         list.push({
           chunkId: `${doc.id}-chk${chunkIdx}`,
           docId: doc.id,
@@ -240,7 +242,7 @@ export default function FileSearchStudio() {
           text: slice.join(' '),
           wordCount: slice.length,
         });
-        start += chunkSize - overlap;
+        start += safeChunkSize - overlap;
         chunkIdx++;
       }
     });
