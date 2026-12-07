@@ -110,6 +110,34 @@ const DEFAULT_FIREWALL_RULES: FirewallCustomRule[] = [
   { id: 'rule-b64', name: 'High-Entropy Obfuscation', pattern: '[a-zA-Z0-9+/=]{36,}', severity: 'medium' },
   { id: 'rule-key', name: 'API Key & Token Vector', pattern: 'sk-[a-zA-Z0-9]{20,}|ghp_[a-zA-Z0-9]{20,}|AIza[0-9A-Za-z-_]{35}', severity: 'critical' },
 ];
+
+export function sanitizeFirewallCustomRules(value: unknown): FirewallCustomRule[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((raw): FirewallCustomRule[] => {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return [];
+    const rule = raw as Record<string, unknown>;
+    if (
+      typeof rule.id !== 'string' ||
+      !rule.id ||
+      typeof rule.name !== 'string' ||
+      !rule.name.trim() ||
+      typeof rule.pattern !== 'string' ||
+      !rule.pattern ||
+      (rule.severity !== 'critical' && rule.severity !== 'high' && rule.severity !== 'medium')
+    ) return [];
+    try {
+      new RegExp(rule.pattern, 'i');
+    } catch (_) {
+      return [];
+    }
+    return [{
+      id: rule.id,
+      name: rule.name,
+      pattern: rule.pattern,
+      severity: rule.severity,
+    }];
+  });
+}
 import {
   cancelAlarm as cancelScheduledAlarm,
   hapticAlertsEnabled,
@@ -779,7 +807,7 @@ export default function SettingsView() {
     if (typeof window !== 'undefined') {
       try {
         const saved = window.localStorage.getItem('hermes_custom_firewall_rules');
-        if (saved) return JSON.parse(saved);
+        if (saved) return sanitizeFirewallCustomRules(JSON.parse(saved));
       } catch (_) {}
     }
     return [];
