@@ -408,14 +408,14 @@ function loadPersistedCooldowns(): Map<string, EndpointCooldown> {
     if (!Array.isArray(parsed)) return map;
     const now = Date.now();
     for (const item of parsed) {
-      if (item && typeof item.endpoint === 'string' && typeof item.until === 'number' && item.until > now) {
+      if (item && typeof item.endpoint === 'string' && Number.isFinite(item.until) && item.until > now) {
         map.set(getCooldownKey(item.endpoint, item.model), {
           endpoint: item.endpoint,
           model: typeof item.model === 'string' ? item.model : undefined,
           until: item.until,
           reason: typeof item.reason === 'string' ? item.reason : 'rate limit',
           isRetryAfterHeader: !!item.isRetryAfterHeader,
-          consecutiveFailures: typeof item.consecutiveFailures === 'number' ? item.consecutiveFailures : 1,
+          consecutiveFailures: Number.isFinite(item.consecutiveFailures) ? item.consecutiveFailures : 1,
         });
       }
     }
@@ -455,15 +455,19 @@ export function recordEndpointCooldown(
   const targetModel = isProviderWide ? '*' : model;
   const key = getCooldownKey(endpoint, targetModel);
   const existing = endpointCooldowns.get(key);
-  const prevFailures = existing?.consecutiveFailures ?? 0;
+  const storedPrevFailures = existing?.consecutiveFailures;
+  const prevFailures = typeof storedPrevFailures === 'number' && Number.isFinite(storedPrevFailures)
+    ? storedPrevFailures
+    : 0;
   const consecutiveFailures = prevFailures + 1;
+  const safeDurationMs = Number.isFinite(durationMs) && durationMs > 0 ? durationMs : 60_000;
 
   // If no explicit Retry-After header was specified, apply progressive exponential backoff (up to 10 minutes)
-  let effectiveDuration = durationMs;
+  let effectiveDuration = safeDurationMs;
   if (!isRetryAfterHeader && consecutiveFailures > 1) {
     // 60s * 1.5^(failures - 1), capped at 600_000 (10 minutes)
     const multiplier = Math.min(Math.pow(1.5, consecutiveFailures - 1), 10);
-    effectiveDuration = Math.min(Math.round(durationMs * multiplier), 600_000);
+    effectiveDuration = Math.min(Math.round(safeDurationMs * multiplier), 600_000);
   }
 
   endpointCooldowns.set(key, {
