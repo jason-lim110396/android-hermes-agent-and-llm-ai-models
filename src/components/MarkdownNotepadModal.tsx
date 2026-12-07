@@ -56,13 +56,6 @@ function flushVaultPersistNow(): void {
   }
 }
 
-if (typeof window !== 'undefined') {
-  if (typeof window !== 'undefined') window.addEventListener('visibilitychange', () => {
-    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') flushVaultPersistNow();
-  });
-  if (typeof window !== 'undefined') window.addEventListener('pagehide', flushVaultPersistNow);
-}
-
 /** Debounced vault save: in-memory state updates at once, the synchronous
  * localStorage write happens once per typing pause instead of per keystroke. */
 function scheduleVaultPersist(notes: MobileNote[]): void {
@@ -198,6 +191,24 @@ export default function MarkdownNotepadModal({
   // If this component ever unmounts with an edit still in the debounce
   // window, commit it before the refs holding it disappear.
   useEffect(() => () => flushVaultPersistNow(), []);
+
+  // Flush a pending debounced vault write when the WebView is backgrounded or
+  // about to be killed: JS timers suspend the moment the app is hidden, so a
+  // pending snapshot would otherwise be lost. Scoped to this component's
+  // lifetime instead of leaking page-lifetime listeners at module scope.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onBackground = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') flushVaultPersistNow();
+    };
+    const onPageHide = () => flushVaultPersistNow();
+    window.addEventListener('visibilitychange', onBackground);
+    window.addEventListener('pagehide', onPageHide);
+    return () => {
+      window.removeEventListener('visibilitychange', onBackground);
+      window.removeEventListener('pagehide', onPageHide);
+    };
+  }, []);
 
   // Update in-memory state at once; the synchronous localStorage write is
   // debounced (see scheduleVaultPersist) so typing does not stringify and
