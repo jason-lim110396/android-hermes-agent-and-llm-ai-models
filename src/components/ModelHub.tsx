@@ -489,7 +489,6 @@ export default function ModelHub() {
               </div>
               <p className="text-[10px] text-zinc-400">
                 {isOnline ? 'Cellular / Wi-Fi Active' : 'Offline — local cached models only'}
-                
               </p>
             </div>
           </div>
