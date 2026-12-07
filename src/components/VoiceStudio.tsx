@@ -59,6 +59,35 @@ const DEFAULT_VOICE_PRESETS: VoicePreset[] = [
   { id: 'calm-story', name: 'Zen Reader', gender: 'Female', pitch: 0.98, rate: 0.85, description: 'Relaxed bedtime & meditation cadence' },
 ];
 
+export function sanitizeCustomVoicePresets(value: unknown): VoicePreset[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((raw): VoicePreset[] => {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return [];
+    const profile = raw as Record<string, unknown>;
+    if (
+      typeof profile.id !== 'string' ||
+      !profile.id ||
+      typeof profile.name !== 'string' ||
+      !profile.name ||
+      typeof profile.gender !== 'string' ||
+      typeof profile.description !== 'string' ||
+      typeof profile.pitch !== 'number' ||
+      !Number.isFinite(profile.pitch) ||
+      typeof profile.rate !== 'number' ||
+      !Number.isFinite(profile.rate)
+    ) return [];
+    return [{
+      id: profile.id,
+      name: profile.name,
+      gender: profile.gender,
+      pitch: profile.pitch,
+      rate: profile.rate,
+      description: profile.description,
+      isCustom: profile.isCustom === true ? true : undefined,
+    }];
+  });
+}
+
 const SAMPLE_SCRIPTS = [
   'Welcome to Hermes Autonomous Agent on Android. All neural inference and model weights execute 100% locally on your smartphone with zero cloud communication.',
   'System diagnostics report: battery status healthy at 85%, WebGPU tensor accelerator online, RAM allocation within safe mobile thresholds.',
@@ -323,7 +352,7 @@ export default function VoiceStudio() {
     if (typeof window !== 'undefined') {
       try {
         const stored = window.localStorage.getItem('hermes_custom_voice_profiles');
-        return stored ? JSON.parse(stored) : [];
+        return sanitizeCustomVoicePresets(stored ? JSON.parse(stored) : []);
       } catch (_) {}
     }
     return [];
