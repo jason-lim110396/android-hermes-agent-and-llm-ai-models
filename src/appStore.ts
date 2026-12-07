@@ -23,6 +23,7 @@ import {
   reconcileSessionWithIdb,
   schedulePersistSessions,
 } from './utils/sessionPersistence';
+import { runRuntimeSmokeChecks, type SmokeCheckResult } from './utils/runtimeSmokeCheck';
 import {
   clearEndpointCooldown,
   FallbackHop,
@@ -240,6 +241,12 @@ interface AppStore {
   setJustReconnected: (val: boolean) => void;
   setNetworkQuality: (q: 'fast' | 'slow' | 'offline') => void;
   setIsOnline: (online: boolean) => void;
+  // Boot-time runtime smoke checks (WebGPU / IndexedDB / Network). Best-effort
+  // and never fatal: a failed probe is recorded so diagnostics can explain why
+  // a cold start feels degraded instead of silently misbehaving.
+  smokeCheck: SmokeCheckResult | null;
+  setSmokeCheck: (result: SmokeCheckResult | null) => void;
+  runStartupSmokeChecks: () => Promise<void>;
   // Settings & Real LLM Endpoint
   apiEndpoint: string;
   setApiEndpoint: (ep: string) => void;
@@ -1942,10 +1949,23 @@ export const useAppStore = create<AppStore>((set, get) => {
   // render the offline banner while the client rendered the chat UI (#418).
   isOnline: true,
   networkQuality: 'fast',
+  smokeCheck: null,
   justReconnected: false,
   setJustReconnected: (val) => set({ justReconnected: val }),
   setNetworkQuality: (q) => set({ networkQuality: q }),
   setIsOnline: (online) => set({ isOnline: online }),
+  setSmokeCheck: (result) => set({ smokeCheck: result }),
+  runStartupSmokeChecks: async () => {
+    if (typeof window === 'undefined') return;
+    try {
+      const result = await runRuntimeSmokeChecks();
+      set({ smokeCheck: result });
+      // Best-effort diagnostics only: never force offline from a probe that
+      // may be blocked by a captive portal or a sandboxed preview.
+    } catch (_) {
+      set({ smokeCheck: null });
+    }
+  },
   systemPrompt: 'You are Hermes AI Agent, a sovereign on-device intelligence. You reason thoroughly, plan autonomously, and utilize local tools with extreme precision.',
   setSystemPrompt: (prompt) => set({ systemPrompt: prompt }),
   temperature: 0.7,
