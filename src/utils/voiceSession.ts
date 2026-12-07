@@ -95,8 +95,11 @@ export function createSilenceDetector(
 
   return {
     reset: () => {
-      if (timer) clearTimeout(timer);
-      if (timeoutMs > 0) {
+      if (timer) {
+        clearTimeout(timer);
+        timer = null;
+      }
+      if (Number.isFinite(timeoutMs) && timeoutMs > 0) {
         timer = setTimeout(() => {
           timer = null;
           onSilence();
@@ -121,8 +124,12 @@ export interface NoiseGateStatus {
 }
 
 export function evaluateNoiseGate(db: number, thresholdDb: number): NoiseGateStatus {
-  const safeDb = Math.max(0, Math.min(100, Math.round(db)));
-  const safeThreshold = Math.max(0, Math.min(60, Math.round(thresholdDb)));
+  const safeDb = Number.isFinite(db)
+    ? Math.max(0, Math.min(100, Math.round(db)))
+    : 0;
+  const safeThreshold = Number.isFinite(thresholdDb)
+    ? Math.max(0, Math.min(60, Math.round(thresholdDb)))
+    : 0;
   const isGated = safeDb < safeThreshold;
   return {
     isGated,
@@ -133,23 +140,26 @@ export function evaluateNoiseGate(db: number, thresholdDb: number): NoiseGateSta
 }
 
 export function getStoredNoiseGateThreshold(defaultVal: number = 18): number {
-  if (typeof window === 'undefined') return defaultVal;
+  const fallback = Number.isFinite(defaultVal) ? defaultVal : 18;
+  if (typeof window === 'undefined') return fallback;
   try {
     const raw = localStorage.getItem('hermes_noise_gate_threshold');
     if (raw !== null) {
       const parsed = parseInt(raw, 10);
-      if (!Number.isNaN(parsed) && parsed >= 0 && parsed <= 60) {
+      if (Number.isFinite(parsed) && parsed >= 0 && parsed <= 60) {
         return parsed;
       }
     }
   } catch (_) {}
-  return defaultVal;
+  return fallback;
 }
 
 export function setStoredNoiseGateThreshold(val: number): void {
   if (typeof window === 'undefined') return;
   try {
-    const clamped = Math.max(0, Math.min(60, Math.round(val)));
+    const clamped = Number.isFinite(val)
+      ? Math.max(0, Math.min(60, Math.round(val)))
+      : 18;
     localStorage.setItem('hermes_noise_gate_threshold', clamped.toString());
   } catch (_) {}
 }
