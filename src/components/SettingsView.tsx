@@ -75,6 +75,26 @@ import {
   getDefaultFallbackChain,
 } from '@/utils/modelFallback';
 
+export function extractProviderModelIds(data: unknown): string[] {
+  if (!data || typeof data !== 'object') return [];
+  const record = data as { data?: unknown; models?: unknown };
+  const list = Array.isArray(data)
+    ? data
+    : Array.isArray(record.data)
+      ? record.data
+      : Array.isArray(record.models)
+        ? record.models
+        : [];
+  return list
+    .map((entry) => {
+      if (!entry || typeof entry !== 'object') return '';
+      const { id, name } = entry as { id?: unknown; name?: unknown };
+      if (typeof id === 'string' && id) return id;
+      return typeof name === 'string' ? name : '';
+    })
+    .filter((id) => id.length > 0);
+}
+
 export interface FirewallCustomRule {
   id: string;
   name: string;
@@ -535,12 +555,8 @@ export default function SettingsView() {
       if (apiKey.trim()) headers['Authorization'] = 'Bearer ' + apiKey.trim();
       const res = await fetch(targetUrl, { headers, signal: ctrl.signal });
       if (!res.ok) throw new Error('HTTP ' + res.status);
-      const data = (await res.json()) as {
-        data?: Array<{ id?: string; name?: string }>;
-        models?: Array<{ id?: string; name?: string }>;
-      };
-      const ids = (data?.data || data?.models || []).map((m) => m?.id || m?.name).filter((id): id is string => Boolean(id));
-      setProviderModels(ids);
+      const data: unknown = await res.json();
+      setProviderModels(extractProviderModelIds(data));
     } catch (err: unknown) {
       const name = err instanceof Error ? err.name : '';
       const message = err instanceof Error ? err.message : String(err);
