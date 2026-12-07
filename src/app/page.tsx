@@ -78,6 +78,7 @@ export default function Home() {
   const hydratePersistedPreferences = useAppStore((s) => s.hydratePersistedPreferences);
   const setIsOnline = useAppStore((s) => s.setIsOnline);
   const setNetworkQuality = useAppStore((s) => s.setNetworkQuality);
+  const runStartupSmokeChecks = useAppStore((s) => s.runStartupSmokeChecks);
 
   const isDownloadingAny = Object.values(downloads).some((d) => d.isDownloading);
   const hasRunningTasks = isGenerating || isSpeaking || isDownloadingAny;
@@ -142,6 +143,9 @@ export default function Home() {
     // Saved model/mode are applied only now, so the first client paint matches
     // the prerendered HTML. Reading them during render caused React #418.
     hydratePersistedPreferences();
+    // Best-effort boot smoke checks: record WebGPU / IndexedDB / Network
+    // readiness so a degraded cold start can be explained instead of silent.
+    void runStartupSmokeChecks();
     const stopWatcher = startProactiveMemoryWatcher();
     // Android hardware back: close the top-most modal first (wired per
     // modal via useBackButtonClose), exit only when nothing is open.
