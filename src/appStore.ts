@@ -295,6 +295,14 @@ function errorMessage(err: unknown): string {
   }
 }
 
+function readFiniteNumber(key: string, fallback: number): number {
+  if (typeof window === 'undefined') return fallback;
+  const saved = localStorage.getItem(key);
+  if (saved === null) return fallback;
+  const value = Number.parseFloat(saved);
+  return Number.isFinite(value) ? value : fallback;
+}
+
 // Free-first failover: the primary endpoint, then the persisted chain.
 function resolveFallbackConfig(get: () => AppStore) {
   const chain = get().modelFallbackEnabled ? get().modelFallbackChain : [];
@@ -1347,15 +1355,17 @@ export const useAppStore = create<AppStore>((set, get) => {
   isVoiceOutputEnabled: true,
   setIsVoiceOutputEnabled: (val) => set({ isVoiceOutputEnabled: val }),
   isSpeaking: false,
-  voiceRate: typeof window !== 'undefined' ? parseFloat(localStorage.getItem('hermes_voice_rate') || '1.0') : 1.0,
+  voiceRate: readFiniteNumber('hermes_voice_rate', 1.0),
   setVoiceRate: (rate: number) => {
-    if (typeof window !== 'undefined') localStorage.setItem('hermes_voice_rate', String(rate));
-    set({ voiceRate: rate });
+    const safeRate = Number.isFinite(rate) ? rate : 1.0;
+    if (typeof window !== 'undefined') localStorage.setItem('hermes_voice_rate', String(safeRate));
+    set({ voiceRate: safeRate });
   },
-  voicePitch: typeof window !== 'undefined' ? parseFloat(localStorage.getItem('hermes_voice_pitch') || '1.0') : 1.0,
+  voicePitch: readFiniteNumber('hermes_voice_pitch', 1.0),
   setVoicePitch: (pitch: number) => {
-    if (typeof window !== 'undefined') localStorage.setItem('hermes_voice_pitch', String(pitch));
-    set({ voicePitch: pitch });
+    const safePitch = Number.isFinite(pitch) ? pitch : 1.0;
+    if (typeof window !== 'undefined') localStorage.setItem('hermes_voice_pitch', String(safePitch));
+    set({ voicePitch: safePitch });
   },
   voiceURI: typeof window !== 'undefined' ? localStorage.getItem('hermes_voice_uri') : null,
   setVoiceURI: (uri: string | null) => {
