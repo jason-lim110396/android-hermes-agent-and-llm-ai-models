@@ -140,7 +140,7 @@ export class RemoteEndpointError extends Error {
 export function parseRetryAfterHeader(headers: Headers): number | undefined {
   const retryAfter = headers.get('retry-after');
   if (retryAfter) {
-    const parsedSec = parseInt(retryAfter.trim(), 10);
+    const parsedSec = Number(retryAfter.trim());
     if (Number.isFinite(parsedSec) && parsedSec > 0) {
       return Math.min(Math.max(parsedSec, 10), 3600);
     }
@@ -155,7 +155,7 @@ export function parseRetryAfterHeader(headers: Headers): number | undefined {
 
   const retryAfterMs = headers.get('retry-after-ms');
   if (retryAfterMs) {
-    const ms = parseFloat(retryAfterMs.trim());
+    const ms = Number(retryAfterMs.trim());
     if (Number.isFinite(ms) && ms > 0) {
       const sec = Math.ceil(ms / 1000);
       return Math.min(Math.max(sec, 10), 3600);
@@ -164,7 +164,7 @@ export function parseRetryAfterHeader(headers: Headers): number | undefined {
 
   const resetHeader = headers.get('x-ratelimit-reset');
   if (resetHeader) {
-    const val = parseFloat(resetHeader.trim());
+    const val = Number(resetHeader.trim());
     if (Number.isFinite(val) && val > 0) {
       if (val > 1_000_000_000_000) {
         // Epoch milliseconds
