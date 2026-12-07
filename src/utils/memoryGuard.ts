@@ -32,7 +32,10 @@ export function getHeapMemoryStats(): HeapMemoryStats | null {
     typeof perf.jsHeapSizeLimit !== 'number' ||
     !Number.isFinite(perf.usedJSHeapSize) ||
     !Number.isFinite(perf.totalJSHeapSize) ||
-    !Number.isFinite(perf.jsHeapSizeLimit)
+    !Number.isFinite(perf.jsHeapSizeLimit) ||
+    perf.usedJSHeapSize < 0 ||
+    perf.totalJSHeapSize < 0 ||
+    perf.jsHeapSizeLimit < 0
   ) {
     return null;
   }
