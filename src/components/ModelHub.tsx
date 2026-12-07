@@ -150,24 +150,6 @@ export default function ModelHub() {
     }
     return false;
   });
-  const [downloadSpeed, setDownloadSpeed] = useState<number>(0);
-
-  React.useEffect(() => {
-    if (typeof window === 'undefined') return;
-
-    const cancelInterval = startVisibleInterval(() => {
-      const isAnyDownloading = Object.values(downloads).some((d) => d.isDownloading);
-      if (isAnyDownloading) {
-        setDownloadSpeed(+(3.2 + Math.random() * 2.8).toFixed(1));
-      } else {
-        setDownloadSpeed(0);
-      }
-    }, 1500);
-
-    return () => {
-      cancelInterval();
-    };
-  }, [downloads]);
 
   const handleToggleWifiOnly = () => {
     const next = !wifiOnlyMode;
@@ -507,11 +489,6 @@ export default function ModelHub() {
               </div>
               <p className="text-[10px] text-zinc-400">
                 {isOnline ? 'Cellular / Wi-Fi Active' : 'Offline — local cached models only'}
-                {downloadSpeed > 0 && (
-                  <span className="text-emerald-400 font-bold ml-1.5">
-                    • Throughput: {downloadSpeed} MB/s
-                  </span>
-                )}
               </p>
             </div>
           </div>
@@ -742,7 +719,7 @@ export default function ModelHub() {
                   <div>
                     <div className="flex items-center justify-between text-[10px] text-cyan-300 font-mono mb-1">
                       <span>Downloading: {dlState.progressPct}%</span>
-                      <span>{dlState.speedMBs} MB/s</span>
+                      <span>Speed not measured</span>
                     </div>
                     <div className="w-full h-2 bg-zinc-800 rounded-full overflow-hidden mb-2">
                       <div

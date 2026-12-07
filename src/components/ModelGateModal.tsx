@@ -131,7 +131,7 @@ export default function ModelGateModal() {
                   <span>
                     {(state?.downloadedMB || 0).toFixed(0)} / {(state?.totalMB || spec.sizeMB).toFixed(0)} MB
                   </span>
-                  <span>{(state?.speedMBs || 0).toFixed(1)} MB/s</span>
+                  <span>Speed not measured</span>
                 </div>
               </div>
             )}
