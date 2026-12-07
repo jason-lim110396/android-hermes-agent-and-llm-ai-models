@@ -43,6 +43,23 @@ interface IndexedFile {
   similarityScore?: number;
 }
 
+const FORMATTED_SIZE_UNITS: Record<string, number> = {
+  B: 1,
+  KB: 1024,
+  MB: 1024 * 1024,
+  GB: 1024 * 1024 * 1024,
+  TB: 1024 * 1024 * 1024 * 1024,
+};
+
+function formattedSizeToBytes(value: string): number {
+  const match = /^\s*(\d+(?:\.\d+)?)\s*(B|KB|MB|GB|TB)?\s*$/i.exec(value);
+  if (!match) return 0;
+  const amount = Number(match[1]);
+  if (!Number.isFinite(amount)) return 0;
+  const unit = (match[2] || 'B').toUpperCase();
+  return amount * (FORMATTED_SIZE_UNITS[unit] || 1);
+}
+
 interface DocChunk {
   chunkId: string;
   docId: string;
@@ -310,7 +327,7 @@ export default function FileSearchStudio() {
         return new Date(b.lastModified).getTime() - new Date(a.lastModified).getTime();
       }
       if (sortBy === 'size') {
-        return parseFloat(b.sizeFormatted) - parseFloat(a.sizeFormatted);
+        return formattedSizeToBytes(b.sizeFormatted) - formattedSizeToBytes(a.sizeFormatted);
       }
       return (b.similarityScore || 0) - (a.similarityScore || 0);
     }), [query, selectedType, sortBy]);
