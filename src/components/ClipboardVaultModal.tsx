@@ -109,7 +109,8 @@ function isClipEntry(value: unknown): value is ClipEntry {
     Number.isFinite(new Date(entry.createdAt).getTime()) &&
     typeof entry.pinned === 'boolean' &&
     typeof entry.charCount === 'number' &&
-    Number.isFinite(entry.charCount)
+    Number.isInteger(entry.charCount) &&
+    entry.charCount >= 0
   );
 }
 
