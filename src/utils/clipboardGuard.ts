@@ -8,6 +8,16 @@ export interface CopyAttributionOptions {
   format?: 'plain' | 'markdown' | 'attributed';
 }
 
+interface SavedClipboardEntry {
+  text: string;
+  [key: string]: unknown;
+}
+
+function isSavedClipboardEntry(value: unknown): value is SavedClipboardEntry {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  return typeof (value as { text?: unknown }).text === 'string';
+}
+
 export function hasClipboard(): boolean {
   if (typeof navigator === 'undefined') return false;
   return !!navigator.clipboard;
@@ -40,7 +50,8 @@ export async function copyToClipboardSafe(
     if (options?.saveToVault && typeof window !== 'undefined') {
       try {
         const raw = window.localStorage.getItem('hermes_clipboard_vault');
-        const existing: Array<{ text?: string }> = raw ? JSON.parse(raw) : [];
+        const parsed: unknown = raw ? JSON.parse(raw) : [];
+        const existing = Array.isArray(parsed) ? parsed.filter(isSavedClipboardEntry) : [];
         const newEntry = {
           id: `clip-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           text: text.slice(0, 1000),
