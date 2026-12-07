@@ -1048,13 +1048,13 @@ export default function ChatView() {
   // saved in another session (or in a since-cleared one) produced a non-zero
   // badge over an empty list, and could never be viewed or removed again.
   // Resolve every starred id across both session trees instead.
-  const allStarredMessages = React.useMemo(
-    () =>
-      [...Object.values(chatSessions), ...Object.values(agentSessions)]
-        .flatMap((s) => s.messages)
-        .filter((m) => starredMessageIds.includes(m.id)),
-    [chatSessions, agentSessions, starredMessageIds]
-  );
+  const starredMessageIdSet = React.useMemo(() => new Set(starredMessageIds), [starredMessageIds]);
+  const allStarredMessages = React.useMemo(() => {
+    if (starredMessageIdSet.size === 0) return [];
+    return [...Object.values(chatSessions), ...Object.values(agentSessions)]
+      .flatMap((s) => s.messages)
+      .filter((m) => starredMessageIdSet.has(m.id));
+  }, [chatSessions, agentSessions, starredMessageIdSet]);
 
   // Hoisted last-assistant lookup: previously an O(n) messages.filter ran inside
   // the per-message render map, making every streaming re-render O(n^2).
