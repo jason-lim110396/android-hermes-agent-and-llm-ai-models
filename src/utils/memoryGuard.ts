@@ -20,7 +20,15 @@ export interface HeapMemoryStats {
 export function getHeapMemoryStats(): HeapMemoryStats | null {
   if (typeof window === 'undefined') return null;
   const perf = performanceWithMemory().memory;
-  if (!perf || typeof perf.usedJSHeapSize !== 'number' || typeof perf.jsHeapSizeLimit !== 'number') {
+  if (
+    !perf ||
+    typeof perf.usedJSHeapSize !== 'number' ||
+    typeof perf.totalJSHeapSize !== 'number' ||
+    typeof perf.jsHeapSizeLimit !== 'number' ||
+    !Number.isFinite(perf.usedJSHeapSize) ||
+    !Number.isFinite(perf.totalJSHeapSize) ||
+    !Number.isFinite(perf.jsHeapSizeLimit)
+  ) {
     return null;
   }
   const used = Math.round(perf.usedJSHeapSize / (1024 * 1024));
