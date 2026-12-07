@@ -7,7 +7,12 @@ export interface CacheValidationResult {
 }
 
 export function validateModelCacheEntry(modelId: string, sizeMB: number): CacheValidationResult {
-  if (!modelId || sizeMB <= 0) {
+  if (
+    typeof modelId !== 'string' ||
+    modelId.trim().length === 0 ||
+    !Number.isFinite(sizeMB) ||
+    sizeMB <= 0
+  ) {
     return { valid: false, reason: 'Invalid model metadata' };
   }
   try {
