@@ -278,9 +278,9 @@ async function streamChatCompletion(
             if (typeof rawRetry === 'number' && Number.isFinite(rawRetry) && rawRetry > 0) {
               retryAfterSec = Math.min(Math.max(Math.ceil(rawRetry), 10), 3600);
             } else if (typeof rawRetry === 'string') {
-              const p = parseInt(rawRetry.trim(), 10);
+              const p = Number(rawRetry.trim());
               if (Number.isFinite(p) && p > 0) {
-                retryAfterSec = Math.min(Math.max(p, 10), 3600);
+                retryAfterSec = Math.min(Math.max(Math.ceil(p), 10), 3600);
               }
             }
           }
@@ -416,9 +416,9 @@ async function streamChatCompletion(
                 if (typeof rawRetry === 'number' && Number.isFinite(rawRetry) && rawRetry > 0) {
                   sseRetryAfterSeconds = Math.min(Math.max(Math.ceil(rawRetry), 10), 3600);
                 } else if (typeof rawRetry === 'string') {
-                  const p = parseInt(rawRetry.trim(), 10);
+                  const p = Number(rawRetry.trim());
                   if (Number.isFinite(p) && p > 0) {
-                    sseRetryAfterSeconds = Math.min(Math.max(p, 10), 3600);
+                    sseRetryAfterSeconds = Math.min(Math.max(Math.ceil(p), 10), 3600);
                   }
                 }
               }
