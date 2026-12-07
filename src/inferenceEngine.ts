@@ -141,11 +141,11 @@ export function parseRetryAfterHeader(headers: Headers): number | undefined {
   const retryAfter = headers.get('retry-after');
   if (retryAfter) {
     const parsedSec = parseInt(retryAfter.trim(), 10);
-    if (!Number.isNaN(parsedSec) && parsedSec > 0) {
+    if (Number.isFinite(parsedSec) && parsedSec > 0) {
       return Math.min(Math.max(parsedSec, 10), 3600);
     }
     const dateMs = Date.parse(retryAfter);
-    if (!Number.isNaN(dateMs)) {
+    if (Number.isFinite(dateMs)) {
       const diffSec = Math.ceil((dateMs - Date.now()) / 1000);
       if (diffSec > 0) {
         return Math.min(Math.max(diffSec, 10), 3600);
@@ -156,7 +156,7 @@ export function parseRetryAfterHeader(headers: Headers): number | undefined {
   const retryAfterMs = headers.get('retry-after-ms');
   if (retryAfterMs) {
     const ms = parseFloat(retryAfterMs.trim());
-    if (!Number.isNaN(ms) && ms > 0) {
+    if (Number.isFinite(ms) && ms > 0) {
       const sec = Math.ceil(ms / 1000);
       return Math.min(Math.max(sec, 10), 3600);
     }
@@ -165,7 +165,7 @@ export function parseRetryAfterHeader(headers: Headers): number | undefined {
   const resetHeader = headers.get('x-ratelimit-reset');
   if (resetHeader) {
     const val = parseFloat(resetHeader.trim());
-    if (!Number.isNaN(val) && val > 0) {
+    if (Number.isFinite(val) && val > 0) {
       if (val > 1_000_000_000_000) {
         // Epoch milliseconds
         const diffSec = Math.ceil((val - Date.now()) / 1000);
@@ -275,11 +275,11 @@ async function streamChatCompletion(
           if (!retryAfterSec && typeof parsed === 'object' && parsed !== null) {
             const errObj = (parsed?.error && typeof parsed.error === 'object') ? parsed.error : parsed;
             const rawRetry = errObj.retry_after ?? errObj.retryAfter ?? errObj.reset;
-            if (typeof rawRetry === 'number' && rawRetry > 0) {
+            if (typeof rawRetry === 'number' && Number.isFinite(rawRetry) && rawRetry > 0) {
               retryAfterSec = Math.min(Math.max(Math.ceil(rawRetry), 10), 3600);
             } else if (typeof rawRetry === 'string') {
               const p = parseInt(rawRetry.trim(), 10);
-              if (!Number.isNaN(p) && p > 0) {
+              if (Number.isFinite(p) && p > 0) {
                 retryAfterSec = Math.min(Math.max(p, 10), 3600);
               }
             }
@@ -413,11 +413,11 @@ async function streamChatCompletion(
               if (typeof rawErr === 'object' && rawErr !== null) {
                 const errObj = rawErr as Record<string, unknown>;
                 const rawRetry = errObj.retry_after ?? errObj.retryAfter ?? errObj.reset;
-                if (typeof rawRetry === 'number' && rawRetry > 0) {
+                if (typeof rawRetry === 'number' && Number.isFinite(rawRetry) && rawRetry > 0) {
                   sseRetryAfterSeconds = Math.min(Math.max(Math.ceil(rawRetry), 10), 3600);
                 } else if (typeof rawRetry === 'string') {
                   const p = parseInt(rawRetry.trim(), 10);
-                  if (!Number.isNaN(p) && p > 0) {
+                  if (Number.isFinite(p) && p > 0) {
                     sseRetryAfterSeconds = Math.min(Math.max(p, 10), 3600);
                   }
                 }
