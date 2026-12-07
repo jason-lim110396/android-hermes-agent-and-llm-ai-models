@@ -12,8 +12,8 @@ export function startVisibleInterval(callback: () => void, ms: number): () => vo
     return () => {};
   }
 
-  // A non-finite interval cannot produce a safe timer; reject it without side effects.
-  if (!Number.isFinite(ms)) {
+  // A non-positive or non-finite interval cannot produce a safe timer; reject it without side effects.
+  if (!Number.isFinite(ms) || ms <= 0) {
     return () => {};
   }
 
