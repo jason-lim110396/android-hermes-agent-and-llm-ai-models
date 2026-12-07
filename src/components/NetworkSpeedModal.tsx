@@ -39,6 +39,41 @@ interface TestPhase {
   value: string;
 }
 
+const SIGNAL_STRENGTHS: SpeedResult['signalStrength'][] = ['Excellent', 'Good', 'Fair', 'Poor'];
+
+function isNonNegativeFiniteNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0;
+}
+
+export function sanitizeSpeedHistory(value: unknown): SpeedResult[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((raw): SpeedResult[] => {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return [];
+    const result = raw as Record<string, unknown>;
+    if (
+      !isNonNegativeFiniteNumber(result.downloadMbps) ||
+      !(result.uploadMbps === null || isNonNegativeFiniteNumber(result.uploadMbps)) ||
+      !isNonNegativeFiniteNumber(result.pingMs) ||
+      !isNonNegativeFiniteNumber(result.jitterMs) ||
+      typeof result.signalStrength !== 'string' ||
+      !SIGNAL_STRENGTHS.includes(result.signalStrength as SpeedResult['signalStrength']) ||
+      typeof result.networkType !== 'string' ||
+      typeof result.serverLocation !== 'string' ||
+      typeof result.timestamp !== 'string'
+    ) return [];
+    return [{
+      downloadMbps: result.downloadMbps,
+      uploadMbps: result.uploadMbps,
+      pingMs: result.pingMs,
+      jitterMs: result.jitterMs,
+      signalStrength: result.signalStrength as SpeedResult['signalStrength'],
+      networkType: result.networkType,
+      serverLocation: result.serverLocation,
+      timestamp: result.timestamp,
+    }];
+  }).slice(0, 5);
+}
+
 export default function NetworkSpeedModal({
   isOpen,
   onClose,
@@ -97,8 +132,11 @@ export default function NetworkSpeedModal({
     ]);
     try {
       const stored = localStorage.getItem('hermes_speed_history');
-      if (stored) setHistory(JSON.parse(stored).slice(0, 5));
-    } catch (_) {}
+      const parsed: unknown = stored ? JSON.parse(stored) : [];
+      setHistory(sanitizeSpeedHistory(parsed));
+    } catch (_) {
+      setHistory([]);
+    }
   }, [isOpen]);
 
   const measurePing = async (signal: AbortSignal): Promise<number | null> => {
