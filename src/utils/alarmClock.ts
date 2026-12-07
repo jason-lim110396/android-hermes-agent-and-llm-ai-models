@@ -132,9 +132,13 @@ function startEngine(): void {
 
 /** Schedule a wake alarm. Returns the created alarm. Never throws. */
 export function scheduleAlarm(title: string, minutesFromNow: number): ScheduledAlarm {
-  const fireAt = Date.now() + minutesFromNow * 60 * 1000;
+  const scheduledAt = Date.now();
+  const safeMinutesFromNow = Number.isFinite(minutesFromNow) ? minutesFromNow : 0;
+  const requestedFireAt = scheduledAt + safeMinutesFromNow * 60 * 1000;
+  const requestedDate = new Date(requestedFireAt);
+  const fireAt = Number.isFinite(requestedDate.getTime()) ? requestedDate.getTime() : scheduledAt;
   const alarm: ScheduledAlarm = {
-    id: `alarm-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    id: `alarm-${scheduledAt}-${Math.random().toString(36).slice(2, 7)}`,
     title,
     fireAt,
     formattedTime: new Date(fireAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
