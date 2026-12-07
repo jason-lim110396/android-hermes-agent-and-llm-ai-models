@@ -75,7 +75,7 @@ export function calculateGForce(acc: { x: number; y: number; z: number }): GForc
     };
   }
 
-  const magnitudeMs2 = +(Math.sqrt(acc.x * acc.x + acc.y * acc.y + acc.z * acc.z)).toFixed(2);
+  const magnitudeMs2 = +Math.hypot(acc.x, acc.y, acc.z).toFixed(2);
   const magnitudeG = +(magnitudeMs2 / 9.80665).toFixed(2);
 
   let status: GForceMetrics['status'] = 'normal';
