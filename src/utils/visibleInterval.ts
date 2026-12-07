@@ -12,6 +12,11 @@ export function startVisibleInterval(callback: () => void, ms: number): () => vo
     return () => {};
   }
 
+  // A non-finite interval cannot produce a safe timer; reject it without side effects.
+  if (!Number.isFinite(ms)) {
+    return () => {};
+  }
+
   // Skip the cadence tick right after an immediate visibility fire so the
   // average cadence is preserved.
   let skipNextTick = false;
