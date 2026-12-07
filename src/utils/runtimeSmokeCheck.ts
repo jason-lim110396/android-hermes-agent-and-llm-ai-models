@@ -4,6 +4,19 @@ export interface SmokeCheckResult {
   checks: { name: string; ok: boolean; detail: string }[];
 }
 
+// A fetch with no deadline can hang the whole check on a blocked or slow
+// mobile network. Abort after the timeout so a single dead endpoint never
+// stalls the startup smoke suite.
+async function fetchWithTimeout(url: string, timeoutMs: number): Promise<Response> {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { mode: 'no-cors', cache: 'no-store', signal: controller.signal });
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
 export async function runRuntimeSmokeChecks(): Promise<SmokeCheckResult> {
   const checks: { name: string; ok: boolean; detail: string }[] = [];
 
@@ -15,7 +28,7 @@ export async function runRuntimeSmokeChecks(): Promise<SmokeCheckResult> {
 
   let fetchOk = false;
   try {
-    await fetch('https://1.1.1.1/cdn-cgi/trace', { mode: 'no-cors', cache: 'no-store' });
+    await fetchWithTimeout('https://1.1.1.1/cdn-cgi/trace', 8000);
     fetchOk = true;
   } catch (_) {
     fetchOk = false;
