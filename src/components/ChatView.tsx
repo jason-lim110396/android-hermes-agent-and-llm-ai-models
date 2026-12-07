@@ -865,6 +865,44 @@ export default function ChatView() {
     },
   ];
 
+  const SNIPPET_CATEGORIES: PromptSnippet['category'][] = [
+    'all',
+    'reasoning',
+    'code',
+    'productivity',
+    'mobile',
+    'custom',
+  ];
+
+  function sanitizeCustomSnippets(value: unknown): PromptSnippet[] {
+    if (!Array.isArray(value)) return [];
+    return value.flatMap((raw): PromptSnippet[] => {
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return [];
+      const snippet = raw as Record<string, unknown>;
+      if (
+        typeof snippet.id !== 'string' ||
+        !snippet.id ||
+        typeof snippet.title !== 'string' ||
+        !snippet.title ||
+        typeof snippet.directive !== 'string' ||
+        !snippet.directive ||
+        typeof snippet.category !== 'string' ||
+        !SNIPPET_CATEGORIES.includes(snippet.category as PromptSnippet['category'])
+      ) return [];
+      return [{
+        id: snippet.id,
+        title: snippet.title,
+        directive: snippet.directive,
+        category: snippet.category as PromptSnippet['category'],
+      }];
+    });
+  }
+
+  function sanitizeStarredMessageIds(value: unknown): string[] {
+    if (!Array.isArray(value)) return [];
+    return value.filter((id): id is string => typeof id === 'string' && id.length > 0);
+  }
+
   const [showSnippetsDrawer, setShowSnippetsDrawer] = useState(false);
   const [snippetCategory, setSnippetCategory] = useState<string>('all');
 
@@ -1323,12 +1361,12 @@ export default function ChatView() {
   useEffect(() => {
     try {
       const savedStarred = JSON.parse(window.localStorage.getItem('hermes_starred_msgs') || '[]');
-      if (Array.isArray(savedStarred)) setStarredMessageIds(savedStarred);
+      setStarredMessageIds(sanitizeStarredMessageIds(savedStarred));
     } catch (_) {}
     setChatFontSizeState(getChatFontSize());
     try {
       const savedSnippets = JSON.parse(window.localStorage.getItem('hermes_custom_snippets') || '[]');
-      if (Array.isArray(savedSnippets)) setCustomSnippets(savedSnippets);
+      setCustomSnippets(sanitizeCustomSnippets(savedSnippets));
     } catch (_) {}
     setNoiseGateThreshold(getStoredNoiseGateThreshold(18));
     setCanShareReply(canShareToApps());
