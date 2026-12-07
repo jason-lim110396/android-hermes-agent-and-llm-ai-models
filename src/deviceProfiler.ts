@@ -96,7 +96,7 @@ export async function profileMobileHardware(): Promise<DeviceHardwareProfile> {
   }
 
   if (!hasWebGpu) {
-    recommendedModelId = ram <= 2 ? 'smollm2-360m-cpu' : 'qwen2.5-0.5b-cpu';
+    recommendedModelId = ram <= 2 ? 'smollm-360m-cpu' : 'qwen2.5-0.5b-cpu';
   } else if (ram < 6 || cores < 8) {
     // For mid-range or budget Android phones, default to 100% reliable universal CPU model to prevent GPU driver crashes
     recommendedModelId = 'qwen2.5-0.5b-cpu';
