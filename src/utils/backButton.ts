@@ -47,7 +47,7 @@ export function initAndroidBackButton(): void {
   if (listening || typeof window === 'undefined') return;
   listening = true;
   try {
-    CapApp.addListener('backButton', () => {
+    const registration = CapApp.addListener('backButton', () => {
       // Pop before calling: the closer is expected to flip the modal's
       // isOpen, whose effect cleanup would otherwise be a no-op (the
       // handler is already out of the stack). If a closer ever throws
@@ -63,6 +63,11 @@ export function initAndroidBackButton(): void {
           CapApp.exitApp();
         } catch (_) {}
       }
+    });
+    void Promise.resolve(registration).catch(() => {
+      // No native bridge (plain web): nothing to listen to. Reset the
+      // one-shot flag so a later native initialization can retry.
+      listening = false;
     });
   } catch (_) {
     // No native bridge (plain web): nothing to listen to.
