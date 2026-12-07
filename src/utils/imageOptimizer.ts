@@ -109,14 +109,17 @@ export async function downsampleImageFile(file: File): Promise<OptimizedImage> {
  */
 export function applyHighContrastDocumentFilter(dataUrl: string): Promise<string> {
   return new Promise((resolve) => {
-    if (typeof window === 'undefined') {
+    if (typeof window === 'undefined' || typeof document === 'undefined') {
       resolve(dataUrl);
       return;
     }
     const img = new Image();
     img.onload = () => {
       try {
-        if (typeof document === 'undefined') return;
+        if (typeof document === 'undefined') {
+          resolve(dataUrl);
+          return;
+        }
     const canvas = document.createElement('canvas');
         canvas.width = img.width;
         canvas.height = img.height;
