@@ -1,9 +1,14 @@
 // Memory guard helper for mobile inference and WebView stability.
 import { navigatorExtras, performanceWithMemory, windowWithGc } from '@/utils/browserGlobals';
+
+export function isValidDeviceMemory(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0;
+}
+
 export function isLowMemory(): boolean {
   if (typeof navigator === 'undefined') return false;
   const mem = navigatorExtras().deviceMemory;
-  return typeof mem === 'number' && mem <= 4;
+  return isValidDeviceMemory(mem) && mem <= 4;
 }
 
 export interface HeapMemoryStats {
@@ -72,7 +77,7 @@ export function getMemoryTelemetry(): MemoryTelemetry {
   const heap = getHeapMemoryStats();
   const lowMem = isLowMemory();
   const detectedRam = typeof navigator !== 'undefined' ? navigatorExtras().deviceMemory : undefined;
-  const devRam = typeof detectedRam === 'number' ? detectedRam : null;
+  const devRam = isValidDeviceMemory(detectedRam) ? detectedRam : null;
 
   let pressureLevel: MemoryPressureLevel = 'nominal';
   let recommendation = 'Memory levels nominal. Safe for on-device inference.';
@@ -110,10 +115,11 @@ export function evaluateModelMemorySafety(
   warning?: string;
   critical: boolean;
 } {
-  const effectiveRam = estimatedRamGB ?? (typeof navigator !== 'undefined' ? navigatorExtras().deviceMemory : undefined);
+  const reportedRam = estimatedRamGB ?? (typeof navigator !== 'undefined' ? navigatorExtras().deviceMemory : undefined);
+  const effectiveRam = isValidDeviceMemory(reportedRam) ? reportedRam : undefined;
   const heap = heapStats ?? getHeapMemoryStats();
 
-  if (effectiveRam && effectiveRam < modelMinRamGB) {
+  if (effectiveRam !== undefined && effectiveRam < modelMinRamGB) {
     const delta = modelMinRamGB - effectiveRam;
     return {
       safe: false,
