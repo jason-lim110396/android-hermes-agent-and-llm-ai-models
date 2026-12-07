@@ -24,7 +24,8 @@ const LEGACY_DRAFT_KEY = 'hermes_composer_draft_v1';
 
 // A draft is a prompt, not a document. The cap bounds both the write and the
 // restore, so a corrupt or runaway value can neither eat the storage quota nor
-// stall the first paint with a huge textarea.
+// stall the first paint with a huge textarea. Truncation never splits a Unicode
+// surrogate pair.
 export const MAX_COMPOSER_DRAFT_CHARS = 20000;
 
 function draftKey(sessionId: string): string {
@@ -33,7 +34,11 @@ function draftKey(sessionId: string): string {
 }
 
 function capDraft(text: string): string {
-  return text.length > MAX_COMPOSER_DRAFT_CHARS ? text.slice(0, MAX_COMPOSER_DRAFT_CHARS) : text;
+  if (text.length <= MAX_COMPOSER_DRAFT_CHARS) return text;
+  let capped = text.slice(0, MAX_COMPOSER_DRAFT_CHARS);
+  const lastCodeUnit = capped.charCodeAt(capped.length - 1);
+  if (lastCodeUnit >= 0xd800 && lastCodeUnit <= 0xdbff) capped = capped.slice(0, -1);
+  return capped;
 }
 
 /** The unsent draft of this conversation, or '' when there is none. */
