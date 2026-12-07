@@ -71,9 +71,9 @@ export function updateThermalTelemetry(updates: {
   criticalThresholdC?: number;
   autoThrottleEnabled?: boolean;
 }): void {
-  if (typeof updates.tempC === 'number') currentTempC = updates.tempC;
-  if (typeof updates.warnThresholdC === 'number') warnThresholdC = updates.warnThresholdC;
-  if (typeof updates.criticalThresholdC === 'number') criticalThresholdC = updates.criticalThresholdC;
+  if (updates.tempC !== undefined && Number.isFinite(updates.tempC)) currentTempC = updates.tempC;
+  if (updates.warnThresholdC !== undefined && Number.isFinite(updates.warnThresholdC)) warnThresholdC = updates.warnThresholdC;
+  if (updates.criticalThresholdC !== undefined && Number.isFinite(updates.criticalThresholdC)) criticalThresholdC = updates.criticalThresholdC;
   if (typeof updates.autoThrottleEnabled === 'boolean') autoThrottleEnabled = updates.autoThrottleEnabled;
   notifyThermalListeners();
 }
@@ -97,7 +97,7 @@ function notifyThermalListeners(): void {
 
 export function isThermalThrottled(tempC?: number, thresholdC: number = 45): boolean {
   const temp = typeof tempC === 'number' ? tempC : currentTempC;
-  return temp >= thresholdC;
+  return Number.isFinite(temp) && Number.isFinite(thresholdC) && temp >= thresholdC;
 }
 
 export async function yieldThermalFrame(): Promise<number> {
