@@ -145,7 +145,8 @@ export async function shareTextToApps(text: string, subject?: string): Promise<S
   const plugin = getSharePlugin();
   if (plugin) {
     try {
-      await plugin.shareText({ text: trimmed, subject });
+      const result = await plugin.shareText({ text: trimmed, subject });
+      if (!result?.opened) return 'unavailable';
       return 'shared';
     } catch {
       return 'unavailable';
