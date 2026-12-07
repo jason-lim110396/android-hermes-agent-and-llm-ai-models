@@ -96,6 +96,10 @@ export async function isCpuModelCached(modelId: string): Promise<boolean> {
 
 let cpuDownloadAborted = false;
 
+// Overall wall-clock deadline: a stalled multi-GB CPU weight download must
+// never leave the UI stuck in a downloading state forever.
+const CPU_DOWNLOAD_TIMEOUT_MS = 1800000; // 30 minutes
+
 export function abortActiveCpuDownloads(): void {
   cpuDownloadAborted = true;
 }
@@ -112,23 +116,37 @@ export async function downloadCpuModelWeights(
   const { Wllama } = await import('@wllama/wllama/esm/index.js');
   const wasmUrl = getWllamaWasmUrl();
   const tempWllama = new Wllama({ default: wasmUrl });
+  let timedOut = false;
+  const deadline = new Promise<never>((resolve) => {
+    setTimeout(() => {
+      timedOut = true;
+      resolve(undefined as never);
+    }, CPU_DOWNLOAD_TIMEOUT_MS);
+  });
   try {
-    await tempWllama.modelManager.downloadModel(
-      { url: spec.ggufUrl },
-      {
-        progressCallback: ({ loaded, total }: { loaded: number; total: number }) => {
-          if (cpuDownloadAborted) {
-            throw new Error('Download stopped by user');
-          }
-          if (onProgress && total > 0) {
-            onProgress({ progress: loaded / total, timeElapsed: 0, text: `Downloading ${spec.name} (CPU weights)...` });
-          }
-        },
-      }
-    );
+    await Promise.race([
+      tempWllama.modelManager.downloadModel(
+        { url: spec.ggufUrl },
+        {
+          progressCallback: ({ loaded, total }: { loaded: number; total: number }) => {
+            if (cpuDownloadAborted) {
+              throw new Error('Download stopped by user');
+            }
+            if (onProgress && total > 0) {
+              onProgress({ progress: loaded / total, timeElapsed: 0, text: `Downloading ${spec.name} (CPU weights)...` });
+            }
+          },
+        }
+      ),
+      deadline,
+    ]);
+    if (timedOut) {
+      cpuDownloadAborted = true;
+      throw new Error(`CPU model download timed out after ${Math.round(CPU_DOWNLOAD_TIMEOUT_MS / 1000)}s`);
+    }
   } finally {
     // The download only needs the modelManager; release the WASM worker/runtime
-    // so a completed or cancelled download does not leak a Wllama instance.
+    // so a completed, cancelled, or timed-out download does not leak a Wllama instance.
     try { await tempWllama.exit(); } catch (_) {}
   }
 }
