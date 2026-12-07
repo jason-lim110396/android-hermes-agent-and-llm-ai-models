@@ -297,10 +297,14 @@ function errorMessage(err: unknown): string {
 
 function readFiniteNumber(key: string, fallback: number): number {
   if (typeof window === 'undefined') return fallback;
-  const saved = localStorage.getItem(key);
-  if (saved === null) return fallback;
-  const value = Number.parseFloat(saved);
-  return Number.isFinite(value) ? value : fallback;
+  try {
+    const saved = localStorage.getItem(key);
+    if (saved === null) return fallback;
+    const value = Number.parseFloat(saved);
+    return Number.isFinite(value) ? value : fallback;
+  } catch {
+    return fallback;
+  }
 }
 
 // Free-first failover: the primary endpoint, then the persisted chain.
