@@ -43,6 +43,69 @@ interface BenchmarkResult {
   timestamp: string;
 }
 
+const BENCHMARK_TIERS: BenchmarkResult['tier'][] = [
+  'Tier S+ (Ultra Flagship)',
+  'Tier A (High-End Flagship)',
+  'Tier B (Mid-Range)',
+  'Tier C (Entry Level)',
+];
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isNonNegativeFiniteNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0;
+}
+
+export function sanitizeBenchmarkResult(value: unknown): BenchmarkResult | null {
+  if (!isRecord(value)) return null;
+  if (
+    !isNonNegativeFiniteNumber(value.gflops) ||
+    !isNonNegativeFiniteNumber(value.latencyMs) ||
+    !isNonNegativeFiniteNumber(value.memoryBandwidthGBs) ||
+    !isNonNegativeFiniteNumber(value.thermalEnduranceMins) ||
+    !isNonNegativeFiniteNumber(value.score) ||
+    typeof value.tier !== 'string' ||
+    !BENCHMARK_TIERS.includes(value.tier as BenchmarkResult['tier']) ||
+    typeof value.tierBadgeColor !== 'string' ||
+    !Array.isArray(value.recommendedModels) ||
+    !value.recommendedModels.every((model) => typeof model === 'string') ||
+    !isRecord(value.estimatedTps) ||
+    !isNonNegativeFiniteNumber(value.estimatedTps.llama1B) ||
+    !isNonNegativeFiniteNumber(value.estimatedTps.hermes3B) ||
+    !isNonNegativeFiniteNumber(value.estimatedTps.miniCpmV) ||
+    !isNonNegativeFiniteNumber(value.estimatedTps.fluxImageSec) ||
+    typeof value.timestamp !== 'string' ||
+    !value.timestamp
+  ) return null;
+
+  return {
+    gflops: value.gflops,
+    latencyMs: value.latencyMs,
+    memoryBandwidthGBs: value.memoryBandwidthGBs,
+    tier: value.tier as BenchmarkResult['tier'],
+    tierBadgeColor: value.tierBadgeColor,
+    recommendedModels: [...value.recommendedModels],
+    estimatedTps: {
+      llama1B: value.estimatedTps.llama1B,
+      hermes3B: value.estimatedTps.hermes3B,
+      miniCpmV: value.estimatedTps.miniCpmV,
+      fluxImageSec: value.estimatedTps.fluxImageSec,
+    },
+    thermalEnduranceMins: value.thermalEnduranceMins,
+    score: value.score,
+    timestamp: value.timestamp,
+  };
+}
+
+export function sanitizeBenchmarkHistory(value: unknown): BenchmarkResult[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .map(sanitizeBenchmarkResult)
+    .filter((entry): entry is BenchmarkResult => entry !== null);
+}
+
 export default function BenchmarkStudio() {
   const hardwareProfile = useAppStore((s) => s.hardwareProfile);
   const [isRunning, setIsRunning] = useState(false);
@@ -53,7 +116,7 @@ export default function BenchmarkStudio() {
     if (typeof window === 'undefined') return [];
     try {
       const raw = window.localStorage.getItem('hermes_benchmark_history');
-      if (raw) return JSON.parse(raw);
+      if (raw) return sanitizeBenchmarkHistory(JSON.parse(raw));
     } catch (_) {}
     return [];
   });
@@ -289,7 +352,7 @@ export default function BenchmarkStudio() {
       try {
         const saved = window.localStorage.getItem('hermes_benchmark_result');
         if (saved) {
-          setResult(JSON.parse(saved));
+          setResult(sanitizeBenchmarkResult(JSON.parse(saved)));
         }
       } catch (_) {}
     }
