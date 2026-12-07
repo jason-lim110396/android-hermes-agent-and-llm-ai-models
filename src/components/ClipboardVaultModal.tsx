@@ -95,6 +95,24 @@ const SEED_ENTRIES: ClipEntry[] = [
   },
 ];
 
+const CLIP_TYPES: ClipEntry['type'][] = ['url', 'phone', 'email', 'code', 'text', 'number'];
+
+function isClipEntry(value: unknown): value is ClipEntry {
+  if (!value || typeof value !== 'object') return false;
+  const entry = value as Partial<ClipEntry>;
+  return (
+    typeof entry.id === 'string' &&
+    typeof entry.text === 'string' &&
+    typeof entry.type === 'string' &&
+    CLIP_TYPES.includes(entry.type as ClipEntry['type']) &&
+    typeof entry.createdAt === 'string' &&
+    Number.isFinite(new Date(entry.createdAt).getTime()) &&
+    typeof entry.pinned === 'boolean' &&
+    typeof entry.charCount === 'number' &&
+    Number.isFinite(entry.charCount)
+  );
+}
+
 const TYPE_META: Record<
   ClipEntry['type'],
   { icon: React.ElementType; label: string; color: string; bg: string }
@@ -144,7 +162,8 @@ export default function ClipboardVaultModal({
       if (typeof window !== 'undefined') {
         const stored = window.localStorage.getItem('hermes_clipboard_vault');
         if (stored) {
-          setEntries(JSON.parse(stored));
+          const parsed: unknown = JSON.parse(stored);
+          setEntries(Array.isArray(parsed) ? parsed.filter(isClipEntry) : []);
           return;
         }
       }
