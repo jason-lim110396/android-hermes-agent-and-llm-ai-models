@@ -19,7 +19,11 @@ export function calculateThroughputStats(
   width = 36,
   height = 14
 ): ThroughputStats {
-  if (!samples || samples.length === 0) {
+  const finiteSamples = Array.isArray(samples)
+    ? samples.filter((sample) => Number.isFinite(sample))
+    : [];
+
+  if (finiteSamples.length === 0) {
     return {
       current: 0,
       peak: 0,
@@ -29,22 +33,22 @@ export function calculateThroughputStats(
     };
   }
 
-  const current = samples[samples.length - 1];
+  const current = finiteSamples[finiteSamples.length - 1];
   let peak = 0;
   let sum = 0;
 
-  for (const s of samples) {
+  for (const s of finiteSamples) {
     if (s > peak) peak = s;
     sum += s;
   }
 
-  const avg = +(sum / samples.length).toFixed(1);
+  const avg = +(sum / finiteSamples.length).toFixed(1);
   const maxVal = Math.max(peak, 1.0);
   const paddingY = 2;
   const drawHeight = height - paddingY * 2;
 
-  if (samples.length === 1) {
-    const y = +(height - paddingY - (samples[0] / maxVal) * drawHeight).toFixed(1);
+  if (finiteSamples.length === 1) {
+    const y = +(height - paddingY - (finiteSamples[0] / maxVal) * drawHeight).toFixed(1);
     return {
       current,
       peak,
@@ -54,8 +58,8 @@ export function calculateThroughputStats(
     };
   }
 
-  const points = samples.map((val, idx) => {
-    const x = +((idx / (samples.length - 1)) * width).toFixed(1);
+  const points = finiteSamples.map((val, idx) => {
+    const x = +((idx / (finiteSamples.length - 1)) * width).toFixed(1);
     const normalizedY = Math.min(1, Math.max(0, val / maxVal));
     const y = +(height - paddingY - normalizedY * drawHeight).toFixed(1);
     return `${x},${y}`;
@@ -65,7 +69,7 @@ export function calculateThroughputStats(
     current,
     peak,
     avg,
-    samplesCount: samples.length,
+    samplesCount: finiteSamples.length,
     sparklinePolyline: points.join(' '),
   };
 }
