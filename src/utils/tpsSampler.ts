@@ -74,6 +74,6 @@ export function calculateThroughputStats(
  * Formats a raw tokens/second value for compact mobile UI display.
  */
 export function formatThroughput(tps: number): string {
-  if (tps <= 0) return '0.0 t/s';
+  if (!Number.isFinite(tps) || tps <= 0) return '0.0 t/s';
   return `${tps.toFixed(1)} t/s`;
 }
