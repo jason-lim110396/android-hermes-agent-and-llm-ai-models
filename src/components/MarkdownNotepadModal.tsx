@@ -76,6 +76,16 @@ function scheduleVaultPersist(notes: MobileNote[]): void {
 // (the #129 pattern the agent tool already guards against). One bad entry
 // must not crash the whole Chat tab: this modal lives inside the tab-level
 // ErrorBoundary, so an unsanitized read would brick the tab in a loop.
+function validTimestampOrNow(value: unknown): string {
+  if (typeof value === 'string' && Number.isFinite(new Date(value).getTime())) return value;
+  return new Date().toISOString();
+}
+
+function noteTimestamp(value: string): number {
+  const timestamp = new Date(value).getTime();
+  return Number.isFinite(timestamp) ? timestamp : 0;
+}
+
 function coerceNote(raw: unknown): MobileNote | null {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
   const o = raw as Record<string, unknown>;
@@ -89,8 +99,8 @@ function coerceNote(raw: unknown): MobileNote | null {
     content: typeof o.content === 'string' ? o.content : '',
     category,
     isPinned: o.isPinned === true,
-    createdAt: typeof o.createdAt === 'string' ? o.createdAt : new Date().toISOString(),
-    updatedAt: typeof o.updatedAt === 'string' ? o.updatedAt : new Date().toISOString(),
+    createdAt: validTimestampOrNow(o.createdAt),
+    updatedAt: validTimestampOrNow(o.updatedAt),
   };
 }
 
@@ -213,7 +223,7 @@ export default function MarkdownNotepadModal({
       })
       .sort((a, b) => {
         if (a.isPinned !== b.isPinned) return a.isPinned ? -1 : 1;
-        return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime();
+        return noteTimestamp(b.updatedAt) - noteTimestamp(a.updatedAt);
       });
   }, [notes, selectedCategory, searchQuery]);
 
