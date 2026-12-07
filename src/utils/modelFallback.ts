@@ -27,6 +27,19 @@ export interface FallbackSettings {
 
 const STORAGE_KEY = 'androidllm_model_fallback_chain';
 
+/** A persisted fallback endpoint must be a real http(s) URL: a corrupt or
+ * truncated storage entry (e.g. a partial write interrupted by a process kill)
+ * must not be fed back to the fetch layer, where it would throw or be
+ * redirected somewhere unexpected. */
+function isValidFallbackEndpoint(endpoint: string): boolean {
+  try {
+    const url = new URL(endpoint.trim());
+    return url.protocol === 'http:' || url.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
 /** $0 / free-tier endpoints. An entry without a key is sent unauthenticated;
  * add a key for providers that require one. */
 export const FREE_FALLBACK_PRESETS: FallbackModelEntry[] = [
@@ -115,7 +128,13 @@ export function loadFallbackSettings(): FallbackSettings {
     const parsed = JSON.parse(raw) as Partial<FallbackSettings>;
     const chain = Array.isArray(parsed.chain)
       ? parsed.chain
-          .filter((e) => e && typeof e.endpoint === 'string' && e.endpoint.trim())
+          .filter(
+            (e) =>
+              e &&
+              typeof e.endpoint === 'string' &&
+              e.endpoint.trim() &&
+              isValidFallbackEndpoint(e.endpoint)
+          )
           .map((e, i) => ({
             id: typeof e.id === 'string' && e.id ? e.id : `entry-${i}`,
             label: typeof e.label === 'string' && e.label ? e.label : e.endpoint,
