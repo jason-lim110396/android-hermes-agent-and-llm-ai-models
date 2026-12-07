@@ -246,7 +246,7 @@ function mapWebError(code: string | undefined): SpeechFailureReason {
     case 'aborted':
       return 'stopped';
     case 'language-not-supported':
-      return 'unknown';
+      return 'language_unsupported';
     default:
       return 'unknown';
   }
