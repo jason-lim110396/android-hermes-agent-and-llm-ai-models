@@ -46,10 +46,10 @@ export async function getStorageQuotaReport(): Promise<StorageQuotaReport> {
     if (navigator.storage.estimate) {
       try {
         const est = await navigator.storage.estimate();
-        if (est.quota) {
+        if (typeof est.quota === 'number' && Number.isFinite(est.quota)) {
           quotaGB = +(est.quota / (1024 * 1024 * 1024)).toFixed(2);
         }
-        if (est.usage) {
+        if (typeof est.usage === 'number' && Number.isFinite(est.usage)) {
           usageGB = +(est.usage / (1024 * 1024 * 1024)).toFixed(2);
         }
 
