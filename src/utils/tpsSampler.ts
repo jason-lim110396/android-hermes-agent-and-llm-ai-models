@@ -19,6 +19,9 @@ export function calculateThroughputStats(
   width = 36,
   height = 14
 ): ThroughputStats {
+  const paddingY = 2;
+  const safeWidth = Number.isFinite(width) && width > 0 ? width : 36;
+  const safeHeight = Number.isFinite(height) && height > paddingY * 2 ? height : 14;
   const validSamples = Array.isArray(samples)
     ? samples.filter((sample) => Number.isFinite(sample) && sample >= 0)
     : [];
@@ -29,7 +32,7 @@ export function calculateThroughputStats(
       peak: 0,
       avg: 0,
       samplesCount: 0,
-      sparklinePolyline: `0,${height / 2} ${width},${height / 2}`,
+      sparklinePolyline: `0,${safeHeight / 2} ${safeWidth},${safeHeight / 2}`,
     };
   }
 
@@ -44,24 +47,23 @@ export function calculateThroughputStats(
 
   const avg = +(sum / validSamples.length).toFixed(1);
   const maxVal = Math.max(peak, 1.0);
-  const paddingY = 2;
-  const drawHeight = height - paddingY * 2;
+  const drawHeight = safeHeight - paddingY * 2;
 
   if (validSamples.length === 1) {
-    const y = +(height - paddingY - (validSamples[0] / maxVal) * drawHeight).toFixed(1);
+    const y = +(safeHeight - paddingY - (validSamples[0] / maxVal) * drawHeight).toFixed(1);
     return {
       current,
       peak,
       avg,
       samplesCount: 1,
-      sparklinePolyline: `0,${y} ${width},${y}`,
+      sparklinePolyline: `0,${y} ${safeWidth},${y}`,
     };
   }
 
   const points = validSamples.map((val, idx) => {
-    const x = +((idx / (validSamples.length - 1)) * width).toFixed(1);
+    const x = +((idx / (validSamples.length - 1)) * safeWidth).toFixed(1);
     const normalizedY = Math.min(1, Math.max(0, val / maxVal));
-    const y = +(height - paddingY - normalizedY * drawHeight).toFixed(1);
+    const y = +(safeHeight - paddingY - normalizedY * drawHeight).toFixed(1);
     return `${x},${y}`;
   });
 
