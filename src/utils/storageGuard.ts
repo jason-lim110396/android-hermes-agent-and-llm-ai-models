@@ -23,7 +23,13 @@ export interface HeadroomCheckResult {
  * Checks if the available storage in GB is enough for the requested storage.
  */
 export function hasEnoughStorage(availableGB: number, requiredGB: number): boolean {
-  return Number.isFinite(availableGB) && Number.isFinite(requiredGB) && availableGB >= requiredGB;
+  return (
+    Number.isFinite(availableGB) &&
+    Number.isFinite(requiredGB) &&
+    availableGB >= 0 &&
+    requiredGB >= 0 &&
+    availableGB >= requiredGB
+  );
 }
 
 /**
@@ -113,12 +119,12 @@ export async function requestStoragePersistence(): Promise<boolean> {
  * Leaves at least 500MB safety buffer.
  */
 export async function checkStorageHeadroom(requiredMB: number): Promise<HeadroomCheckResult> {
-  if (!Number.isFinite(requiredMB)) {
+  if (!Number.isFinite(requiredMB) || requiredMB < 0) {
     return {
       canFit: false,
       remainingAfterMB: 0,
       status: 'insufficient',
-      recommendation: 'Required storage must be a finite number.',
+      recommendation: 'Required storage must be a finite non-negative number.',
     };
   }
 
