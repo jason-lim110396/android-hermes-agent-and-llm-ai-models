@@ -299,8 +299,8 @@ function readFiniteNumber(key: string, fallback: number): number {
   if (typeof window === 'undefined') return fallback;
   try {
     const saved = localStorage.getItem(key);
-    if (saved === null) return fallback;
-    const value = Number.parseFloat(saved);
+    if (saved === null || saved.trim() === '') return fallback;
+    const value = Number(saved.trim());
     return Number.isFinite(value) ? value : fallback;
   } catch {
     return fallback;
