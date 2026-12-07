@@ -144,9 +144,9 @@ export function getStoredNoiseGateThreshold(defaultVal: number = 18): number {
   if (typeof window === 'undefined') return fallback;
   try {
     const raw = localStorage.getItem('hermes_noise_gate_threshold');
-    if (raw !== null) {
-      const parsed = parseInt(raw, 10);
-      if (Number.isFinite(parsed) && parsed >= 0 && parsed <= 60) {
+    if (raw !== null && raw.trim() !== '') {
+      const parsed = Number(raw.trim());
+      if (Number.isInteger(parsed) && parsed >= 0 && parsed <= 60) {
         return parsed;
       }
     }
