@@ -284,6 +284,9 @@ export function speakGuarded(
           setTimeout(finishIfCurrent, durationMs);
         })
         .catch(() => {
+          // A rejection after cancel (or a newer utterance) must stay silent,
+          // just like a failed `speak()` result above; never chime over it.
+          if (my !== sessionId) return;
           // Native TTS failed, fall back to Web Audio Chime
           playWebAudioSpeechChime(textToSpeak);
           setTimeout(finishIfCurrent, 1200);
