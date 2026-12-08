@@ -26,6 +26,72 @@ import { isPermissionDeniedError } from '@/utils/nativeAppSettings';
 import PermissionDeniedNotice from './PermissionDeniedNotice';
 import { applyHighContrastDocumentFilter } from '@/utils/imageOptimizer';
 
+/**
+ * Mean absolute pixel difference between two JPEG data URLs, sampled on a
+ * 64x48 downscale (0-255 per channel). Used for the burst filmstrip's
+ * per-frame motion metric: real pixel data instead of a hardcoded pattern.
+ */
+async function measureMotionDelta(prevUrl: string, nextUrl: string): Promise<number> {
+  const W = 64;
+  const H = 48;
+  const load = (url: string): Promise<ImageBitmap> =>
+    new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => {
+        try {
+          resolve(createImageBitmap(img, 0, 0, img.naturalWidth, img.naturalHeight));
+        } catch (err) {
+          reject(err);
+        }
+      };
+      img.onerror = () => reject(new Error('Frame decode failed'));
+      img.src = url;
+    });
+  const [a, b] = await Promise.all([load(prevUrl), load(nextUrl)]);
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) {
+    a.close();
+    b.close();
+    return 0;
+  }
+  ctx.drawImage(a, 0, 0, W, H);
+  const prev = ctx.getImageData(0, 0, W, H).data;
+  ctx.drawImage(b, 0, 0, W, H);
+  const next = ctx.getImageData(0, 0, W, H).data;
+  a.close();
+  b.close();
+  let sum = 0;
+  for (let i = 0; i < prev.length; i += 4) {
+    sum += Math.abs(prev[i] - next[i]) + Math.abs(prev[i + 1] - next[i + 1]) + Math.abs(prev[i + 2] - next[i + 2]);
+  }
+  return sum / (W * H * 3);
+}
+
+interface BurstFrame {
+  id: string;
+  url: string;
+  /** Real milliseconds elapsed since the burst started (performance.now()). */
+  timestampMs: number;
+  /** Real mean pixel diff vs the previous frame (0 for the first frame). */
+  motionDelta: number;
+  isPeak: boolean;
+}
+
+/** Flags the frame with the largest real motion delta as the peak (if any). */
+function markPeakFrame(frames: BurstFrame[]): void {
+  if (frames.length === 0) return;
+  let peakIdx = 0;
+  for (let i = 1; i < frames.length; i++) {
+    if (frames[i].motionDelta > frames[peakIdx].motionDelta) peakIdx = i;
+  }
+  // A fully static burst has no meaningful peak: leave every frame unflagged
+  // rather than starring an arbitrary frame.
+  if (frames[peakIdx].motionDelta > 0) frames[peakIdx].isPeak = true;
+}
+
 interface CameraModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -56,40 +122,42 @@ export default function CameraModal({ isOpen, onClose, onCapture }: CameraModalP
   const [showGrid, setShowGrid] = useState(false);
   const [isBurstCapturing, setIsBurstCapturing] = useState(false);
   const [burstCount, setBurstCount] = useState(0);
-  const [burstFrames, setBurstFrames] = useState<{ id: string; url: string; timestampMs: number; motionDelta: number; isPeak: boolean }[]>([]);
+  const [burstFrames, setBurstFrames] = useState<BurstFrame[]>([]);
   const [selectedFrameIndex, setSelectedFrameIndex] = useState<number>(0);
   const [originalCapturedUrl, setOriginalCapturedUrl] = useState<string | null>(null);
   const [isHighContrast, setIsHighContrast] = useState<boolean>(false);
   const [rapidBurstMode, setRapidBurstMode] = useState<boolean>(false);
   const [showTelemetry, setShowTelemetry] = useState<boolean>(true);
-  const [liveFps, setLiveFps] = useState<number>(59.6);
-  const [frameLatencyMs, setFrameLatencyMs] = useState<number>(16.8);
-  const [webGpuLatencyMs, setWebGpuLatencyMs] = useState<number>(32);
+  // 0 means "not measured yet". The HUD used to open with fabricated 59.6 FPS /
+  // 16.8 ms numbers and a "WebGPU" latency of 26-32 ms, but nothing in this
+  // modal runs on WebGPU at all - the HUD must only ever show real measurements.
+  const [liveFps, setLiveFps] = useState<number>(0);
+  const [frameLatencyMs, setFrameLatencyMs] = useState<number>(0);
 
   useEffect(() => {
+    if (!isOpen) return;
     let animId: number;
     let lastTime = performance.now();
     let frameCount = 0;
 
+    // Real rAF cadence: frames per second over the last ~900ms window and the
+    // mean inter-frame time. The old code clamped FPS into [24, 60] to hide a
+    // struggling device and invented the WebGPU number entirely.
     const measureFps = (now: number) => {
       frameCount++;
       const elapsed = now - lastTime;
       if (elapsed >= 900) {
-        const fps = +((frameCount * 1000) / elapsed).toFixed(1);
-        setLiveFps(Math.min(60, Math.max(24, fps)));
+        setLiveFps(+((frameCount * 1000) / elapsed).toFixed(1));
         setFrameLatencyMs(+(elapsed / frameCount).toFixed(1));
-        setWebGpuLatencyMs(Math.round(26 + Math.random() * 8));
         frameCount = 0;
         lastTime = now;
       }
       animId = requestAnimationFrame(measureFps);
     };
 
-    if (isOpen) {
-      animId = requestAnimationFrame(measureFps);
-    }
+    animId = requestAnimationFrame(measureFps);
     return () => {
-      if (animId) cancelAnimationFrame(animId);
+      cancelAnimationFrame(animId);
     };
   }, [isOpen]);
 
@@ -314,7 +382,9 @@ export default function CameraModal({ isOpen, onClose, onCapture }: CameraModalP
       return;
     }
 
-    const captured: { id: string; url: string; timestampMs: number; motionDelta: number; isPeak: boolean }[] = [];
+    const captured: BurstFrame[] = [];
+    const burstStart = performance.now();
+    let prevUrl: string | null = null;
     for (let i = 0; i < count; i++) {
       if (!streamRef.current) {
         setIsBurstCapturing(false);
@@ -326,16 +396,20 @@ export default function CameraModal({ isOpen, onClose, onCapture }: CameraModalP
       captured.push({
         id: `burst-${i + 1}`,
         url,
-        timestampMs: i * 160,
-        motionDelta: i === 1 ? 24 : 8,
-        isPeak: i === 1,
+        // Real elapsed time since the burst started, not an assumed 160ms cadence.
+        timestampMs: Math.round(performance.now() - burstStart),
+        // Real pixel diff vs the previous captured frame (0 for the first).
+        motionDelta: prevUrl ? await measureMotionDelta(prevUrl, url) : 0,
+        isPeak: false,
       });
+      prevUrl = url;
       triggerHaptic(30);
       if (i < count - 1) {
         await new Promise((r) => setTimeout(r, 140));
       }
     }
 
+    markPeakFrame(captured);
     setBurstFrames(captured);
     setSelectedFrameIndex(0);
     setCapturedUrl(captured[0].url);
@@ -372,8 +446,9 @@ export default function CameraModal({ isOpen, onClose, onCapture }: CameraModalP
       return;
     }
 
-    const captured: { id: string; url: string; timestampMs: number; motionDelta: number; isPeak: boolean }[] = [];
-    const deltas = [0, 18, 36, 12];
+    const captured: BurstFrame[] = [];
+    const burstStart = performance.now();
+    let prevUrl: string | null = null;
 
     for (let i = 0; i < 4; i++) {
       if (!streamRef.current) {
@@ -395,23 +470,31 @@ export default function CameraModal({ isOpen, onClose, onCapture }: CameraModalP
       captured.push({
         id: `frame-${i + 1}`,
         url,
-        timestampMs: i * 250,
-        motionDelta: deltas[i],
-        isPeak: i === 2,
+        // Real elapsed time since the burst started, not an assumed 250ms cadence.
+        timestampMs: Math.round(performance.now() - burstStart),
+        // Real pixel diff vs the previous captured frame (0 for the first).
+        motionDelta: prevUrl ? await measureMotionDelta(prevUrl, url) : 0,
+        isPeak: false,
       });
+      prevUrl = url;
       triggerHaptic(35);
       if (i < 3) {
         await new Promise((r) => setTimeout(r, 220));
       }
     }
 
+    markPeakFrame(captured);
+    // Default to the frame with the largest real motion (index 0 if the burst
+    // is fully static), instead of always starring the third frame.
+    const peakIdx = captured.findIndex((f) => f.isPeak);
+    const defaultIdx = peakIdx >= 0 ? peakIdx : 0;
     setBurstFrames(captured);
-    setSelectedFrameIndex(2);
-    setCapturedUrl(captured[2].url);
+    setSelectedFrameIndex(defaultIdx);
+    setCapturedUrl(captured[defaultIdx].url);
     // The OCR source must follow the frame the user is actually looking at.
     // Without this, "Enhance OCR" either did nothing (no source) or restored
     // an older photo over the burst and attached that instead.
-    setOriginalCapturedUrl(captured[2].url);
+    setOriginalCapturedUrl(captured[defaultIdx].url);
     setIsHighContrast(false);
     setIsBurstCapturing(false);
     stopCamera();
@@ -528,7 +611,7 @@ export default function CameraModal({ isOpen, onClose, onCapture }: CameraModalP
             }`}
           >
             <Crosshair className="w-3.5 h-3.5" />
-            <span>AR HUD (MiniCPM-V)</span>
+            <span>Framing Guide</span>
           </button>
           <button
             onClick={() => {
@@ -604,7 +687,7 @@ export default function CameraModal({ isOpen, onClose, onCapture }: CameraModalP
                 </div>
               )}
 
-              {/* Augmented Reality (AR) HUD & Bounding Box Mode */}
+              {/* Framing / focus guide overlay (static composition aid) */}
               {scanMode === 'ar-hud' && (
                 <div className="absolute inset-0 pointer-events-none p-4">
                   {/* Primary Focus Bounding Box */}
@@ -614,14 +697,7 @@ export default function CameraModal({ isOpen, onClose, onCapture }: CameraModalP
                     <div className="absolute -bottom-1 -left-1 w-3.5 h-3.5 border-b-2 border-l-2 border-cyan-300" />
                     <div className="absolute -bottom-1 -right-1 w-3.5 h-3.5 border-b-2 border-r-2 border-cyan-300" />
                     <span className="absolute -top-5 left-0 px-1.5 py-0.2 rounded bg-cyan-950/90 text-cyan-300 border border-cyan-400/40 text-[9px] font-mono font-bold">
-                      [01] Primary Focus Target • 98.4%
-                    </span>
-                  </div>
-
-                  {/* Secondary Header / Text Bounding Box */}
-                  <div className="absolute top-[8%] left-[6%] w-[42%] h-[11%] border border-amber-400/70 rounded pointer-events-none">
-                    <span className="absolute -top-4 left-0 px-1.5 py-0.2 rounded bg-amber-950/90 text-amber-300 border border-amber-400/40 text-[8px] font-mono font-bold">
-                      [02] OCR Text Region • 95.1%
+                      Framing guide • no detection runs here
                     </span>
                   </div>
 
@@ -630,10 +706,10 @@ export default function CameraModal({ isOpen, onClose, onCapture }: CameraModalP
                     <Crosshair className="w-8 h-8 text-cyan-400/50" />
                   </div>
 
-                  {/* Bottom Telemetry HUD */}
+                  {/* Bottom hint strip */}
                   <div className="absolute bottom-2 left-3 right-3 flex items-center justify-between text-[9px] font-mono text-cyan-300/90 bg-black/60 backdrop-blur-md px-2.5 py-1 rounded-full border border-cyan-500/30">
-                    <span>ISO 125 • f/1.8 • 1/120s</span>
-                    <span>MiniCPM-V Vision Tensor HUD</span>
+                    <span>Static framing overlay</span>
+                    <span>Capture runs no vision model</span>
                   </div>
                 </div>
               )}
@@ -723,7 +799,7 @@ export default function CameraModal({ isOpen, onClose, onCapture }: CameraModalP
               {scanMode === 'document'
                 ? `OCR Text Extractor • ${zoomLevel}x`
                 : scanMode === 'ar-hud'
-                ? `MiniCPM-V AR Bounding Boxes • ${zoomLevel}x`
+                ? `Framing Guide • ${zoomLevel}x`
                 : scanMode === 'keyframes'
                 ? `Motion Keyframe Burst • ${zoomLevel}x`
                 : `${facingMode === 'environment' ? 'Rear Camera' : 'Front Selfie'} • ${zoomLevel}x`}
@@ -734,16 +810,18 @@ export default function CameraModal({ isOpen, onClose, onCapture }: CameraModalP
           {showTelemetry && !capturedUrl && (
             <div className="absolute top-11 left-3 flex flex-col gap-1 z-20 pointer-events-none animate-in fade-in">
               <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-black/85 border border-zinc-700/80 text-[10px] font-mono backdrop-blur-md shadow-md">
-                <span className={`w-1.5 h-1.5 rounded-full ${liveFps > 45 ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`} />
-                <span className="text-white font-bold">{liveFps} FPS</span>
-                <span className="text-zinc-500">|</span>
-                <span className="text-zinc-300">{frameLatencyMs}ms render</span>
-              </div>
-              <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-black/85 border border-zinc-700/80 text-[10px] font-mono backdrop-blur-md shadow-md">
-                <span className="text-cyan-400 font-bold">WebGPU:</span>
-                <span className="text-cyan-300">{webGpuLatencyMs}ms tensor</span>
-                <span className="text-zinc-500">|</span>
-                <span className="text-emerald-400">1080p</span>
+                {liveFps > 0 ? (
+                  <>
+                    <span className={`w-1.5 h-1.5 rounded-full ${liveFps > 45 ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`} />
+                    <span className="text-white font-bold">{liveFps} FPS</span>
+                    <span className="text-zinc-500">|</span>
+                    <span className="text-zinc-300">{frameLatencyMs}ms render</span>
+                  </>
+                ) : (
+                  // First ~900ms window has not completed: say so instead of
+                  // showing the fabricated 59.6 FPS / 16.8ms startup numbers.
+                  <span className="text-zinc-400">Measuring preview FPS…</span>
+                )}
               </div>
             </div>
           )}
@@ -755,7 +833,7 @@ export default function CameraModal({ isOpen, onClose, onCapture }: CameraModalP
               <div className="text-sm font-black text-white font-mono">
                 Capturing Frame {burstCount}/4...
               </div>
-              <div className="text-[10px] text-zinc-400">Hold device steady for optical flow analysis</div>
+              <div className="text-[10px] text-zinc-400">Hold device steady — motion is measured between frames</div>
             </div>
           )}
         </div>
@@ -768,7 +846,7 @@ export default function CameraModal({ isOpen, onClose, onCapture }: CameraModalP
                 <Film className="w-3 h-3" />
                 <span>Motion Keyframe Filmstrip (4 Frames)</span>
               </span>
-              <span className="font-mono text-zinc-500">250ms Shutter Interval</span>
+              <span className="font-mono text-zinc-500">Timestamps from capture</span>
             </div>
 
             <div className="grid grid-cols-4 gap-1.5">
