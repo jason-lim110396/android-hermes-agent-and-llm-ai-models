@@ -480,11 +480,22 @@ function setMsgModelUsed(
 // Persisted so the fallback chain survives an app restart; the API key is
 // deliberately NOT persisted - it stays session-only by design, exactly
 // like the fallback chain keys (see saveFallbackSettings).
+function sanitizePersistedApiEndpoint(endpoint: string): string {
+  const trimmed = endpoint.trim();
+  if (!trimmed) return '';
+  try {
+    const url = new URL(trimmed);
+    return url.protocol === 'http:' || url.protocol === 'https:' ? trimmed : '';
+  } catch (_) {
+    return '';
+  }
+}
+
 function loadRemoteInferenceConfig(): { apiEndpoint: string; customModelName: string } {
   if (typeof window === 'undefined') return { apiEndpoint: '', customModelName: '' };
   try {
     return {
-      apiEndpoint: localStorage.getItem('androidllm_api_endpoint') || '',
+      apiEndpoint: sanitizePersistedApiEndpoint(localStorage.getItem('androidllm_api_endpoint') || ''),
       customModelName: localStorage.getItem('androidllm_custom_model') || '',
     };
   } catch (_) {
