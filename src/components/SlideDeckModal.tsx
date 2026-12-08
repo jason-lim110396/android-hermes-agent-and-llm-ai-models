@@ -36,6 +36,7 @@ export default function SlideDeckModal({
   const [theme, setTheme] = useState<'dark' | 'light' | 'amoled'>('dark');
   const [isPlayingAuto, setIsPlayingAuto] = useState(false);
   const [copied, setCopied] = useState(false);
+  const copiedTimeoutRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Parse markdown content into distinct slides
   const slides = React.useMemo(() => {
@@ -83,6 +84,12 @@ export default function SlideDeckModal({
     if (typeof window !== 'undefined') window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, slides.length, onClose]);
+
+  useEffect(() => {
+    return () => {
+      if (copiedTimeoutRef.current) clearTimeout(copiedTimeoutRef.current);
+    };
+  }, []);
 
   if (!isOpen) return null;
 
@@ -182,8 +189,12 @@ export default function SlideDeckModal({
     navigator.clipboard
       .writeText(initialContent)
       .then(() => {
+        if (copiedTimeoutRef.current) clearTimeout(copiedTimeoutRef.current);
         setCopied(true);
-        setTimeout(() => setCopied(false), 2000);
+        copiedTimeoutRef.current = setTimeout(() => {
+          setCopied(false);
+          copiedTimeoutRef.current = null;
+        }, 2000);
         triggerHaptic(25);
       })
       .catch(() => setCopied(false));
