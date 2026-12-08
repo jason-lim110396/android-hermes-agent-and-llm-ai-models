@@ -213,6 +213,8 @@ export default function CameraModal({ isOpen, onClose, onCapture }: CameraModalP
         setHasTorch(false);
       }
     } catch (err: unknown) {
+      // A superseded request must not overwrite a newer attempt's result.
+      if (token !== generationRef.current) return;
       if (isPermissionDeniedError(err)) {
         // The native dialog already fired at this moment of use; a denial
         // here means Android will no longer re-show it. Name the state and
