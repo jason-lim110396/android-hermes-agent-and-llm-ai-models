@@ -84,10 +84,25 @@ export default function ModelHub() {
   const [showPurposeFilter, setShowPurposeFilter] = useState(false);
   const [isEvicting, setIsEvicting] = useState(false);
   const [evictSuccessMsg, setEvictSuccessMsg] = useState<string | null>(null);
+  const evictSuccessMsgTimeoutRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Android hardware back closes the comparison modal instead of exiting.
   useBackButtonClose(showCompareModal, () => setShowCompareModal(false));
   useBackButtonClose(showPurposeFilter, () => setShowPurposeFilter(false));
+
+  React.useEffect(() => {
+    return () => {
+      if (evictSuccessMsgTimeoutRef.current) clearTimeout(evictSuccessMsgTimeoutRef.current);
+    };
+  }, []);
+
+  const scheduleEvictSuccessMsgClear = (delayMs: number) => {
+    if (evictSuccessMsgTimeoutRef.current) clearTimeout(evictSuccessMsgTimeoutRef.current);
+    evictSuccessMsgTimeoutRef.current = setTimeout(() => {
+      setEvictSuccessMsg(null);
+      evictSuccessMsgTimeoutRef.current = null;
+    }, delayMs);
+  };
 
   const handleSmartEvictUnusedModels = async () => {
     setIsEvicting(true);
@@ -97,7 +112,7 @@ export default function ModelHub() {
       );
       if (downloadedModels.length === 0) {
         setEvictSuccessMsg('No unused models to purge. Active model is preserved.');
-        setTimeout(() => setEvictSuccessMsg(null), 3000);
+        scheduleEvictSuccessMsgClear(3000);
         return;
       }
       let totalFreedMB = 0;
@@ -123,17 +138,17 @@ export default function ModelHub() {
             ? `Purged ${purged} model(s) freeing ${(totalFreedMB / 1024).toFixed(1)} GB; could NOT remove ${failedNames.join(', ')} - they remain stored.`
             : `Could not remove ${failedNames.join(', ')} - they remain stored. Nothing was purged.`
         );
-        setTimeout(() => setEvictSuccessMsg(null), 5000);
+        scheduleEvictSuccessMsgClear(5000);
         return;
       }
       setEvictSuccessMsg(`Purged ${downloadedModels.length} model(s), freeing ${(totalFreedMB / 1024).toFixed(1)} GB phone storage!`);
       triggerHaptic([60, 40, 60]);
-      setTimeout(() => setEvictSuccessMsg(null), 4000);
+      scheduleEvictSuccessMsgClear(4000);
     } catch (err: unknown) {
       // Name the failure; the old catch claimed success whatever actually
       // went wrong.
       setEvictSuccessMsg(`Smart eviction failed: ${(err as Error)?.message || 'cache delete error'}. No success was claimed.`);
-      setTimeout(() => setEvictSuccessMsg(null), 4000);
+      scheduleEvictSuccessMsgClear(4000);
     } finally {
       setIsEvicting(false);
     }
