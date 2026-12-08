@@ -117,8 +117,9 @@ export async function downloadCpuModelWeights(
   const wasmUrl = getWllamaWasmUrl();
   const tempWllama = new Wllama({ default: wasmUrl });
   let timedOut = false;
+  let deadlineTimer: ReturnType<typeof setTimeout> | null = null;
   const deadline = new Promise<never>((resolve) => {
-    setTimeout(() => {
+    deadlineTimer = setTimeout(() => {
       timedOut = true;
       resolve(undefined as never);
     }, CPU_DOWNLOAD_TIMEOUT_MS);
@@ -145,6 +146,7 @@ export async function downloadCpuModelWeights(
       throw new Error(`CPU model download timed out after ${Math.round(CPU_DOWNLOAD_TIMEOUT_MS / 1000)}s`);
     }
   } finally {
+    if (deadlineTimer) clearTimeout(deadlineTimer);
     // The download only needs the modelManager; release the WASM worker/runtime
     // so a completed, cancelled, or timed-out download does not leak a Wllama instance.
     try { await tempWllama.exit(); } catch (_) {}
