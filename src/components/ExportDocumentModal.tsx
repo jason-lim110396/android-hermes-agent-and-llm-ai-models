@@ -238,7 +238,10 @@ export default function ExportDocumentModal({
               });
               fileShared = true;
             }
-          } catch (_) {
+          } catch (err) {
+            // Cancelling file sharing is a completed user choice, not a
+            // request to retry with a second share sheet or clipboard copy.
+            if ((err as { name?: string })?.name === 'AbortError') throw err;
             fileShared = false;
           }
         }
