@@ -1,7 +1,7 @@
 'use client';
 
 import { triggerHaptic } from '@/utils/haptics';
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   X,
   Clipboard,
@@ -150,11 +150,24 @@ export default function ClipboardVaultModal({
   // Transient copy/share outcome: a rejected clipboard write must not show
   // the "Copied" badge, and the user deserves to see what actually happened.
   const [clipboardNotice, setClipboardNotice] = useState<{ kind: 'error' | 'info'; text: string } | null>(null);
+  const clipboardNoticeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const copiedIdTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const showClipboardNotice = (kind: 'error' | 'info', text: string) => {
+    if (clipboardNoticeTimeoutRef.current) clearTimeout(clipboardNoticeTimeoutRef.current);
     setClipboardNotice({ kind, text });
     if (kind === 'error') triggerHaptic([30, 30]);
-    setTimeout(() => setClipboardNotice(null), 3000);
+    clipboardNoticeTimeoutRef.current = setTimeout(() => {
+      setClipboardNotice(null);
+      clipboardNoticeTimeoutRef.current = null;
+    }, 3000);
   };
+
+  useEffect(() => {
+    return () => {
+      if (clipboardNoticeTimeoutRef.current) clearTimeout(clipboardNoticeTimeoutRef.current);
+      if (copiedIdTimeoutRef.current) clearTimeout(copiedIdTimeoutRef.current);
+    };
+  }, []);
 
   // Load from localStorage + seed
   useEffect(() => {
@@ -247,9 +260,13 @@ export default function ClipboardVaultModal({
       showClipboardNotice('error', 'Clipboard write was blocked - the text was not copied. Long-press the entry to select it manually.');
       return;
     }
+    if (copiedIdTimeoutRef.current) clearTimeout(copiedIdTimeoutRef.current);
     setCopiedId(entry.id);
     triggerHaptic(25);
-    setTimeout(() => setCopiedId(null), 2000);
+    copiedIdTimeoutRef.current = setTimeout(() => {
+      setCopiedId(null);
+      copiedIdTimeoutRef.current = null;
+    }, 2000);
   };
 
   const handleDelete = (id: string) => {
