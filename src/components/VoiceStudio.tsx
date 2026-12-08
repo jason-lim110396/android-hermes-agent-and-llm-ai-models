@@ -40,6 +40,7 @@ import {
 import PermissionDeniedNotice from './PermissionDeniedNotice';
 import VoiceCallModal from './VoiceCallModal';
 import { createSilenceDetector, type SilenceDetector } from '@/utils/voiceSession';
+import { isPermissionDeniedError } from '@/utils/nativeAppSettings';
 import { startVisibleInterval } from '@/utils/visibleInterval';
 
 interface VoicePreset {
@@ -105,6 +106,68 @@ const TRANSLATION_LANGUAGES = [
   { code: 'pt', name: 'Portuguese', flag: '🇧🇷' },
 ];
 
+/**
+ * Measures the ambient noise floor through the device microphone and returns
+ * it in dBFS. Captures for `durationMs`, averages the time-domain RMS energy,
+ * and clamps the result into the range the noise-gate meter renders
+ * (-60..-15 dBFS). Resolves to `null` when `shouldCancel` reports the
+ * measurement was abandoned (unmount / app backgrounded) so the caller can
+ * skip its state updates. Throws when the microphone cannot be captured
+ * (permission denied, unsupported runtime).
+ */
+async function measureAmbientFloorDb(
+  durationMs: number,
+  shouldCancel: () => boolean
+): Promise<number | null> {
+  if (!navigator.mediaDevices?.getUserMedia) {
+    throw new Error('Microphone capture is unavailable in this runtime.');
+  }
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  if (!AudioCtx) {
+    stream.getTracks().forEach((track) => track.stop());
+    throw new Error('Audio analysis is unavailable in this runtime.');
+  }
+  const ctx = new AudioCtx();
+  try {
+    const source = ctx.createMediaStreamSource(stream);
+    const analyser = ctx.createAnalyser();
+    analyser.fftSize = 2048;
+    analyser.smoothingTimeConstant = 0;
+    source.connect(analyser);
+
+    const samples = new Float32Array(analyser.fftSize);
+    let sumSquares = 0;
+    let sampleCount = 0;
+    const startedAt = Date.now();
+    // Poll every 50 ms: each analyser read is cheap, and the short pause keeps
+    // the WebView thread responsive while the mic stays live.
+    while (!shouldCancel() && Date.now() - startedAt < durationMs) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      analyser.getFloatTimeDomainData(samples);
+      for (let i = 0; i < samples.length; i++) {
+        sumSquares += samples[i] * samples[i];
+      }
+      sampleCount += samples.length;
+    }
+    source.disconnect();
+    if (shouldCancel()) return null;
+    if (sampleCount === 0) {
+      throw new Error('No audio samples were captured from the microphone.');
+    }
+    const rms = Math.sqrt(sumSquares / sampleCount);
+    // RMS of 1.0 is 0 dBFS; digital silence is -Infinity, so treat it as the
+    // bottom of the meter range instead of producing a non-finite value.
+    const dbfs = rms > 0 ? 20 * Math.log10(rms) : -60;
+    return Math.round(Math.max(-60, Math.min(-21, dbfs)));
+  } finally {
+    stream.getTracks().forEach((track) => track.stop());
+    try {
+      ctx.close();
+    } catch (_) {}
+  }
+}
+
 type DspPreset = 'studio' | 'street' | 'whisper' | 'custom';
 type CloneFormant = 'warm' | 'crisp' | 'deep' | 'fast';
 type VocoderPreset = 'cyberpunk' | 'cyborg' | 'subbass' | 'helium' | 'radio' | 'cosmic' | 'custom';
@@ -166,38 +229,62 @@ export default function VoiceStudio() {
 
   // Acoustic Noise Gate Threshold Visualizer & Calibration State
   const [isCalibratingGate, setIsCalibratingGate] = useState<boolean>(false);
-  const [ambientFloorDb, setAmbientFloorDb] = useState<number>(-48);
+  // null until a real microphone calibration has produced a measurement: the
+  // panel must not present a fabricated floor as if it had been measured.
+  const [ambientFloorDb, setAmbientFloorDb] = useState<number | null>(null);
   const [gateAttackMs] = useState<number>(15);
   const [gateReleaseMs] = useState<number>(120);
   const [calibrationFeedback, setCalibrationFeedback] = useState<string | null>(null);
   const calibrationFeedbackTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  // Bumped on every calibration start, unmount and backgrounding. A pending
+  // getUserMedia or sampling loop whose token no longer matches must not touch
+  // state or leave the microphone live (same pattern as recognitionRequestIdRef).
+  const calibrationRequestIdRef = useRef(0);
 
   const handleCalibrateNoiseFloor = async () => {
+    if (isCalibratingGate) return;
     if (calibrationFeedbackTimeoutRef.current) {
       clearTimeout(calibrationFeedbackTimeoutRef.current);
       calibrationFeedbackTimeoutRef.current = null;
     }
     setIsCalibratingGate(true);
-    setCalibrationFeedback('Sampling ambient room acoustics for 1.5s. Please remain silent...');
+    setCalibrationFeedback('Measuring ambient room noise through the microphone for 1.5s. Please remain silent...');
     triggerHaptic(20);
 
-    await new Promise((r) => setTimeout(r, 1500));
+    const requestId = ++calibrationRequestIdRef.current;
+    const isStale = () => calibrationRequestIdRef.current !== requestId;
+    try {
+      const measuredAmbient = await measureAmbientFloorDb(1500, isStale);
+      // Unmount/backgrounding bumped the token: the sampler already stopped the
+      // mic and the party that cancelled it owns the UI state from here.
+      if (isStale()) return;
+      if (measuredAmbient === null) return;
 
-    const measuredAmbient = Math.round(-46 - Math.random() * 4);
-    const recommendedGate = measuredAmbient + 6;
+      const recommendedGate = measuredAmbient + 6;
+      setAmbientFloorDb(measuredAmbient);
+      setNoiseGateDb(recommendedGate);
+      setIsCalibratingGate(false);
+      setCalibrationFeedback(`Measured room noise floor: ${measuredAmbient} dBFS. Calibrated gate threshold to ${recommendedGate} dBFS.`);
+      triggerHaptic([40, 30, 40]);
+    } catch (err: unknown) {
+      if (isStale()) return;
+      setIsCalibratingGate(false);
+      setCalibrationFeedback(
+        isPermissionDeniedError(err)
+          ? 'Microphone access was denied, so the room noise floor could not be measured. Allow microphone access for the app, then try again.'
+          : 'The microphone could not be read, so the room noise floor could not be measured. The gate threshold was left unchanged.'
+      );
+      triggerHaptic([30, 30, 30]);
+    }
 
-    setAmbientFloorDb(measuredAmbient);
-    setNoiseGateDb(recommendedGate);
-    setIsCalibratingGate(false);
-    setCalibrationFeedback(`Room noise floor: ${measuredAmbient} dBFS. Calibrated gate threshold to ${recommendedGate} dBFS.`);
-    triggerHaptic([40, 30, 40]);
+    if (isStale()) return;
     if (calibrationFeedbackTimeoutRef.current) {
       clearTimeout(calibrationFeedbackTimeoutRef.current);
     }
     calibrationFeedbackTimeoutRef.current = setTimeout(() => {
       setCalibrationFeedback(null);
       calibrationFeedbackTimeoutRef.current = null;
-    }, 4000);
+    }, 6000);
   };
 
   // Vocoder & Pitch Shifter DSP State
@@ -517,6 +604,10 @@ export default function VoiceStudio() {
       clearTimeout(calibrationFeedbackTimeoutRef.current);
       calibrationFeedbackTimeoutRef.current = null;
     }
+    // Invalidate any in-flight noise-floor measurement: its sampling loop
+    // stops the mic and skips its state updates once the token no longer
+    // matches (see calibrationRequestIdRef).
+    calibrationRequestIdRef.current++;
   }, [stopSpeaking]);
 
   // Stop audio playback, TTS, and microphone streams when the app is backgrounded or screen locked.
@@ -540,6 +631,12 @@ export default function VoiceStudio() {
           setIsRecording(false);
           setInterimText('');
         }
+        // A noise-floor sampling must not keep the mic live (Android mic
+        // indicator) while the app is backgrounded: invalidate its token so
+        // the sampler stops and reset the calibration UI for the next attempt.
+        calibrationRequestIdRef.current++;
+        setIsCalibratingGate(false);
+        setCalibrationFeedback(null);
       }
     };
     if (typeof document !== 'undefined') document.addEventListener('visibilitychange', handleVisibilityChange);
@@ -1373,7 +1470,7 @@ export default function VoiceStudio() {
                 <div className="flex items-center justify-between text-[11px] text-zinc-400">
                   <span>Noise Gate Floor & Acoustic Calibration</span>
                   <div className="flex items-center gap-1.5 font-mono">
-                    <span className="text-zinc-500">Floor: {ambientFloorDb}dB</span>
+                    <span className="text-zinc-500">{ambientFloorDb === null ? 'Floor: not measured' : `Floor: ${ambientFloorDb}dB`}</span>
                     <span className="text-zinc-600">|</span>
                     <span className="text-amber-400 font-bold">{noiseGateDb} dBFS</span>
                   </div>
