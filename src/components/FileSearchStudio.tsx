@@ -190,28 +190,23 @@ export default function FileSearchStudio() {
     triggerHaptic([40, 30, 40]);
   };
 
-  const handleExportEncryptedBackup = () => {
+  const handleExportKnowledgeBackup = () => {
     setIsBackingUp(true);
     const backupData = {
-      version: '2.0-secure',
+      version: '1.0',
       exportedAt: new Date().toISOString(),
-      database: 'hermes_vector_db',
-      modelDimension: 768,
-      totalVectors: dbTotalVectors,
       documents: knowledgeDocs,
-      encryption: 'AES-GCM-256 (Android Keystore Tied)',
-      integrityHash: 'SHA256:4a8b79c3f191a27192bcde091481e82736192837418291028374619283746192',
     };
 
     const blob = new Blob([JSON.stringify(backupData, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `Hermes_VectorDB_Backup_${Date.now()}.vecdb.json`;
+    a.download = 'Hermes_Knowledge_Backup.json';
     a.click();
     URL.revokeObjectURL(url);
     setIsBackingUp(false);
-    setMaintenanceFeedback('Encrypted backup exported successfully.');
+    setMaintenanceFeedback('Knowledge backup exported successfully.');
     triggerHaptic(35);
   };
 
@@ -1221,7 +1216,7 @@ export default function FileSearchStudio() {
               </button>
 
               <button
-                onClick={handleExportEncryptedBackup}
+                onClick={handleExportKnowledgeBackup}
                 disabled={isBackingUp}
                 className="py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-cyan-600 hover:from-blue-500 hover:to-cyan-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer shadow-md shadow-blue-600/20 transition-all disabled:opacity-40"
               >
