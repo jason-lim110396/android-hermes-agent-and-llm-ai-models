@@ -249,14 +249,9 @@ export default function NetworkSpeedModal({
       }
       setPhase(1, { status: 'done', value: `${dlMbps} Mbps` });
 
-      // Phase 2: Upload — estimated from the measured download (a real upload
-      // probe needs a server endpoint). Labeled so the estimate is never
-      // presented as a measurement.
-      setPhase(2, { status: 'running' });
-      await new Promise((r) => setTimeout(r, 800));
-      if (!isCurrentRun()) return;
-      const ulMbps = +(dlMbps * (0.4 + Math.random() * 0.3)).toFixed(2);
-      setPhase(2, { status: 'done', value: `${ulMbps} Mbps (est.)` });
+      // Phase 2: Upload - no upload probe endpoint is configured. Leave it
+      // unmeasured rather than inventing a number or deriving one from download.
+      setPhase(2, { status: 'done', value: 'Not measured' });
 
       // Phase 3: Jitter (5 pings, stdev)
       setPhase(3, { status: 'running' });
@@ -278,7 +273,7 @@ export default function NetworkSpeedModal({
       setPhase(3, { status: 'done', value: `${jitter} ms jitter` });
 
       const conn = navigatorExtras().connection;
-      const networkType = conn?.effectiveType?.toUpperCase() || (navigator.onLine ? '5G / WiFi' : 'Offline');
+      const networkType = conn?.effectiveType?.toUpperCase() || 'Not reported';
       const signal: SpeedResult['signalStrength'] =
         pingMs < 30 && dlMbps > 20 ? 'Excellent'
         : pingMs < 60 && dlMbps > 10 ? 'Good'
@@ -287,12 +282,12 @@ export default function NetworkSpeedModal({
 
       const r: SpeedResult = {
         downloadMbps: dlMbps,
-        uploadMbps: ulMbps,
+        uploadMbps: null,
         pingMs,
         jitterMs: jitter,
         signalStrength: signal,
         networkType,
-        serverLocation: 'Edge CDN · Singapore (sg-sgp1)',
+        serverLocation: 'Not verified',
         timestamp: new Date().toLocaleTimeString(),
       };
       if (!isCurrentRun()) return;
@@ -317,7 +312,7 @@ export default function NetworkSpeedModal({
     if (!result) return;
     const text = `📶 Network Speed Report (${result.timestamp})
 • Download: ${result.downloadMbps} Mbps
-• Upload: ${result.uploadMbps} Mbps
+• Upload: ${result.uploadMbps === null ? 'Not measured' : `${result.uploadMbps} Mbps`}
 • Ping: ${result.pingMs} ms  |  Jitter: ${result.jitterMs} ms
 • Signal: ${result.signalStrength}  |  Type: ${result.networkType}
 • Server: ${result.serverLocation}`;
@@ -334,7 +329,7 @@ export default function NetworkSpeedModal({
 
   const handleAudit = () => {
     if (!result || !onAuditWithAgent) return;
-    onAuditWithAgent(`Please audit this mobile network speed test result and advise on connection quality for running on-device LLM inference:\n\nDownload: ${result.downloadMbps} Mbps\nUpload: ${result.uploadMbps} Mbps\nPing: ${result.pingMs} ms, Jitter: ${result.jitterMs} ms\nSignal: ${result.signalStrength}, Type: ${result.networkType}\n\nIs this bandwidth sufficient for model downloads and real-time web search? Any recommendations?`);
+    onAuditWithAgent(`Please audit this mobile network speed test result and advise on connection quality for running on-device LLM inference:\n\nDownload: ${result.downloadMbps} Mbps\nUpload: ${result.uploadMbps === null ? 'Not measured' : `${result.uploadMbps} Mbps`}\nPing: ${result.pingMs} ms, Jitter: ${result.jitterMs} ms\nSignal: ${result.signalStrength}, Type: ${result.networkType}\n\nIs this bandwidth sufficient for model downloads and real-time web search? Any recommendations?`);
     triggerHaptic([30, 20, 50]);
     handleClose();
   };
@@ -365,7 +360,7 @@ export default function NetworkSpeedModal({
                   </span>
                 )}
               </div>
-              <p className="text-[11px] text-zinc-400">Real ping, download &amp; jitter · upload estimated</p>
+              <p className="text-[11px] text-zinc-400">Real ping, download &amp; jitter · upload not measured</p>
             </div>
           </div>
           <button
@@ -449,7 +444,7 @@ export default function NetworkSpeedModal({
                 <div className="flex flex-col items-center gap-1 p-3 rounded-xl bg-zinc-950 border border-zinc-800">
                   <Upload className="w-5 h-5 text-indigo-400" />
                   <span className="text-xl font-bold text-indigo-300">{result.uploadMbps ?? '—'}</span>
-                  <span className="text-[9px] text-zinc-400 font-semibold uppercase tracking-wide">Mbps Upload</span>
+                  <span className="text-[9px] text-zinc-400 font-semibold uppercase tracking-wide">Upload (not measured)</span>
                   <div className="w-full bg-zinc-800 rounded-full h-1.5 mt-1">
                     <div
                       className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-purple-500"
@@ -492,7 +487,7 @@ export default function NetworkSpeedModal({
                 <div key={i} className="flex items-center justify-between p-2.5 rounded-xl bg-zinc-900/60 border border-zinc-800/60 text-xs font-mono">
                   <span className="text-zinc-400">{h.timestamp}</span>
                   <span className="text-cyan-300">↓ {h.downloadMbps} Mbps</span>
-                  <span className="text-indigo-300">↑ {h.uploadMbps} Mbps</span>
+                  <span className="text-indigo-300">↑ {h.uploadMbps === null ? 'Not measured' : `${h.uploadMbps} Mbps`}</span>
                   <span className="text-zinc-400">{h.pingMs}ms ping</span>
                 </div>
               ))}
