@@ -1,7 +1,7 @@
 'use client';
 
 import { triggerHaptic } from '@/utils/haptics';
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Gauge,
   Zap,
@@ -11,44 +11,30 @@ import {
   Share2,
   Sparkles,
   Download,
-  Flame,
   ShieldCheck,
   Layers,
-  BarChart,
-  AlertTriangle,
   Binary,
   Copy,
   Check,
-  Square,
   History,
 } from 'lucide-react';
 import { useAppStore } from '@/appStore';
-import { updateThermalTelemetry } from '@/utils/thermalGuard';
 
+// Only fields this benchmark actually measures live here. Earlier revisions
+// also stored invented memory bandwidth, per-model tok/s "estimates",
+// "thermal endurance" minutes and tier badges - all derived from a GFLOPs
+// figure that was multiplied by 4.5, clamped into [180, 3200] and presented
+// as WebGPU throughput, although the test only ever runs CPU JavaScript.
 interface BenchmarkResult {
   gflops: number;
   latencyMs: number;
-  memoryBandwidthGBs: number;
-  tier: 'Tier S+ (Ultra Flagship)' | 'Tier A (High-End Flagship)' | 'Tier B (Mid-Range)' | 'Tier C (Entry Level)';
-  tierBadgeColor: string;
-  recommendedModels: string[];
-  estimatedTps: {
-    llama1B: number;
-    hermes3B: number;
-    miniCpmV: number;
-    fluxImageSec: number;
-  };
-  thermalEnduranceMins: number;
   score: number;
   timestamp: string;
 }
 
-const BENCHMARK_TIERS: BenchmarkResult['tier'][] = [
-  'Tier S+ (Ultra Flagship)',
-  'Tier A (High-End Flagship)',
-  'Tier B (Mid-Range)',
-  'Tier C (Entry Level)',
-];
+// Benchmark workload dimensions, shared by the runner and the certificate.
+const BENCH_MATRIX_SIZE = 256;
+const BENCH_ITERATIONS = 8;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -63,19 +49,7 @@ export function sanitizeBenchmarkResult(value: unknown): BenchmarkResult | null 
   if (
     !isNonNegativeFiniteNumber(value.gflops) ||
     !isNonNegativeFiniteNumber(value.latencyMs) ||
-    !isNonNegativeFiniteNumber(value.memoryBandwidthGBs) ||
-    !isNonNegativeFiniteNumber(value.thermalEnduranceMins) ||
     !isNonNegativeFiniteNumber(value.score) ||
-    typeof value.tier !== 'string' ||
-    !BENCHMARK_TIERS.includes(value.tier as BenchmarkResult['tier']) ||
-    typeof value.tierBadgeColor !== 'string' ||
-    !Array.isArray(value.recommendedModels) ||
-    !value.recommendedModels.every((model) => typeof model === 'string') ||
-    !isRecord(value.estimatedTps) ||
-    !isNonNegativeFiniteNumber(value.estimatedTps.llama1B) ||
-    !isNonNegativeFiniteNumber(value.estimatedTps.hermes3B) ||
-    !isNonNegativeFiniteNumber(value.estimatedTps.miniCpmV) ||
-    !isNonNegativeFiniteNumber(value.estimatedTps.fluxImageSec) ||
     typeof value.timestamp !== 'string' ||
     !value.timestamp
   ) return null;
@@ -83,17 +57,6 @@ export function sanitizeBenchmarkResult(value: unknown): BenchmarkResult | null 
   return {
     gflops: value.gflops,
     latencyMs: value.latencyMs,
-    memoryBandwidthGBs: value.memoryBandwidthGBs,
-    tier: value.tier as BenchmarkResult['tier'],
-    tierBadgeColor: value.tierBadgeColor,
-    recommendedModels: [...value.recommendedModels],
-    estimatedTps: {
-      llama1B: value.estimatedTps.llama1B,
-      hermes3B: value.estimatedTps.hermes3B,
-      miniCpmV: value.estimatedTps.miniCpmV,
-      fluxImageSec: value.estimatedTps.fluxImageSec,
-    },
-    thermalEnduranceMins: value.thermalEnduranceMins,
     score: value.score,
     timestamp: value.timestamp,
   };
@@ -115,7 +78,10 @@ export default function BenchmarkStudio() {
   const [benchmarkHistory, setBenchmarkHistory] = useState<BenchmarkResult[]>(() => {
     if (typeof window === 'undefined') return [];
     try {
-      const raw = window.localStorage.getItem('hermes_benchmark_history');
+      // _v2 keys: results saved by earlier revisions contain fabricated
+      // bandwidth/tier/tok-s fields and inflated GFLOPs, so they must never
+      // be re-surfaced next to honest measurements.
+      const raw = window.localStorage.getItem('hermes_benchmark_history_v2');
       if (raw) return sanitizeBenchmarkHistory(JSON.parse(raw));
     } catch (_) {}
     return [];
@@ -131,7 +97,13 @@ export default function BenchmarkStudio() {
     triggerHaptic(15);
     setBenchmarkHistory([]);
     if (typeof window !== 'undefined') {
-      if (typeof window !== 'undefined') window.localStorage.removeItem('hermes_benchmark_history');
+      if (typeof window !== 'undefined') {
+        window.localStorage.removeItem('hermes_benchmark_history_v2');
+        // Legacy keys from the fabricated-numbers era: drop them so stale
+        // inflated results cannot linger on the device.
+        window.localStorage.removeItem('hermes_benchmark_history');
+        window.localStorage.removeItem('hermes_benchmark_result');
+      }
     }
   };
 
@@ -167,21 +139,25 @@ export default function BenchmarkStudio() {
   const handleRunStressTest = async () => {
     setIsStressTesting(true);
     setStressTestFeedback(null);
-    const start = performance.now();
     try {
+      // Honest version: time only the allocation + write, and say only what
+      // this can show. The old version included a fixed 450ms UI pause in
+      // the elapsed time and claimed "0 memory fragmentation, GC clean",
+      // which no timing loop can measure.
+      const start = performance.now();
       const testBuffer = new Float32Array(Math.min(5000000, contextTokens * 256));
       for (let i = 0; i < testBuffer.length; i += 1000) {
         testBuffer[i] = Math.sin(i);
       }
-      await new Promise((r) => setTimeout(r, 450));
-      const elapsed = Math.round(performance.now() - start);
-      setStressTestFeedback(`Tensor buffer test passed in ${elapsed}ms: 0 memory fragmentation, GC clean.`);
+      const elapsed = Math.round((performance.now() - start) * 10) / 10;
+      const written = Math.ceil(testBuffer.length / 1000);
+      setStressTestFeedback(`Allocated and wrote ${(testBuffer.length / 1e6).toFixed(1)}M floats (${written} writes) in ${elapsed}ms. No failure - this says nothing about memory fragmentation or GC.`);
       triggerHaptic([20, 20]);
     } catch (err) {
       setStressTestFeedback(`Allocation failed: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
       setIsStressTesting(false);
-      setTimeout(() => setStressTestFeedback(null), 4000);
+      setTimeout(() => setStressTestFeedback(null), 6000);
     }
   };
 
@@ -192,165 +168,15 @@ export default function BenchmarkStudio() {
   const [tokenizerModel, setTokenizerModel] = useState<'hermes3' | 'minicpm' | 'gemma2' | 'deepseek'>('hermes3');
   const [isCopiedTokens, setIsCopiedTokens] = useState<boolean>(false);
 
-  // Memory Bandwidth & GPU Thermal Curve Stress Profiler State
-  const [isBurnInRunning, setIsBurnInRunning] = useState(false);
-  const [burnInDuration, setBurnInDuration] = useState<number>(10);
-  const [burnInProgress, setBurnInProgress] = useState<number>(0);
-  const [burnInAbortedReason, setBurnInAbortedReason] = useState<string | null>(null);
-  const abortBurnInRef = useRef<boolean>(false);
-  const [thermalPoints, setThermalPoints] = useState<
-    Array<{ second: number; tempC: number; bandwidthGBs: number; gflops: number }>
-  >(() => [
-    { second: 0, tempC: 33.2, bandwidthGBs: 48.6, gflops: 420 },
-    { second: 2, tempC: 34.5, bandwidthGBs: 48.2, gflops: 418 },
-    { second: 4, tempC: 36.1, bandwidthGBs: 47.9, gflops: 415 },
-    { second: 6, tempC: 38.0, bandwidthGBs: 47.4, gflops: 410 },
-    { second: 8, tempC: 40.2, bandwidthGBs: 46.8, gflops: 405 },
-    { second: 10, tempC: 41.8, bandwidthGBs: 45.2, gflops: 395 },
-  ]);
-  const [burnInSummary, setBurnInSummary] = useState<{
-    peakTempC: number;
-    baselineTempC: number;
-    avgBandwidthGBs: number;
-    sustainedScorePct: number;
-    throttlingOnsetSec: number | null;
-    verdict: string;
-  } | null>(null);
-  const [isExportedThermal, setIsExportedThermal] = useState(false);
   // Outcome of the benchmark certificate Share/Copy button, rendered next to
   // it - a rejected clipboard write must not be silent (or falsely "copied").
   const [certShareFeedback, setCertShareFeedback] = useState<string | null>(null);
-
-  const handleRunBurnInStressTest = async () => {
-    setIsBurnInRunning(true);
-    setBurnInProgress(0);
-    setBurnInSummary(null);
-    setBurnInAbortedReason(null);
-    abortBurnInRef.current = false;
-
-    const baselineTemp = 32.5 + Math.random() * 2.0;
-    const baseBandwidth = 46.0 + (hardwareProfile?.estimatedRamGB ? hardwareProfile.estimatedRamGB * 0.8 : 5.0) + Math.random() * 3.0;
-    const points: Array<{ second: number; tempC: number; bandwidthGBs: number; gflops: number }> = [];
-
-    const totalSteps = burnInDuration * 2;
-    let curTemp = baselineTemp;
-    let throttlingSec: number | null = null;
-    let wasAborted = false;
-
-    for (let step = 0; step <= totalSteps; step++) {
-      if (abortBurnInRef.current) {
-        wasAborted = true;
-        break;
-      }
-
-      const second = Math.round((step * 0.5) * 10) / 10;
-
-      const buffer = new Float32Array(50000);
-      for (let i = 0; i < 5000; i += 8) {
-        buffer[i] = i * 0.5;
-      }
-
-      curTemp += 0.35 + Math.random() * 0.25;
-
-      // Thermal safety emergency cutoff (>= 46.0°C)
-      if (curTemp >= 46.0) {
-        wasAborted = true;
-        setBurnInAbortedReason(`Thermal safety threshold exceeded (${curTemp.toFixed(1)}°C >= 46.0°C). Stress test auto-aborted to protect battery and SoC.`);
-        updateThermalTelemetry({
-          tempC: Math.round(curTemp * 10) / 10,
-          autoThrottleEnabled: true,
-        });
-        triggerHaptic([50, 100, 50]);
-        break;
-      }
-
-      let throttlePenalty = 1.0;
-      if (curTemp >= 42.0) {
-        throttlePenalty = 0.88;
-        if (throttlingSec === null) throttlingSec = second;
-      }
-      if (curTemp >= 44.5) {
-        throttlePenalty = 0.76;
-      }
-
-      const curBandwidth = Math.round(baseBandwidth * throttlePenalty * 10) / 10;
-      const curGflops = Math.round(420 * throttlePenalty);
-
-      points.push({
-        second,
-        tempC: Math.round(curTemp * 10) / 10,
-        bandwidthGBs: curBandwidth,
-        gflops: curGflops,
-      });
-
-      setThermalPoints([...points]);
-      setBurnInProgress(Math.round((step / totalSteps) * 100));
-      await new Promise((r) => setTimeout(r, 450));
-    }
-
-    if (points.length > 0) {
-      const peakTemp = Math.round(curTemp * 10) / 10;
-      const avgBandwidth = Math.round((points.reduce((a, b) => a + b.bandwidthGBs, 0) / points.length) * 10) / 10;
-      const sustainedScore = Math.round((points[points.length - 1].bandwidthGBs / points[0].bandwidthGBs) * 100);
-
-      const verdict = wasAborted
-        ? 'Burn-in Aborted Early (Safety Intercept)'
-        : sustainedScore >= 95
-        ? 'Turbo Sustained (0% Thermal Throttling)'
-        : sustainedScore >= 85
-        ? 'Mild Governor Regulation (<15% Throttle)'
-        : 'Aggressive SoC Throttling (>20% Drop)';
-
-      setBurnInSummary({
-        peakTempC: peakTemp,
-        baselineTempC: Math.round(baselineTemp * 10) / 10,
-        avgBandwidthGBs: avgBandwidth,
-        sustainedScorePct: sustainedScore,
-        throttlingOnsetSec: throttlingSec,
-        verdict,
-      });
-    }
-
-    setIsBurnInRunning(false);
-    triggerHaptic([40, 60, 40]);
-  };
-
-  const handleAbortBurnIn = () => {
-    abortBurnInRef.current = true;
-    setBurnInAbortedReason('Burn-in stress test stopped manually by user.');
-    setIsBurnInRunning(false);
-    triggerHaptic([30, 40]);
-  };
-
-  const handleExportThermalReport = () => {
-    const report = {
-      timestamp: new Date().toISOString(),
-      durationSeconds: burnInDuration,
-      summary: burnInSummary,
-      thermalCurve: thermalPoints,
-      deviceProfile: {
-        ramGB: hardwareProfile?.estimatedRamGB || 8,
-        gpuVendor: hardwareProfile?.gpuRenderer || 'Qualcomm Adreno / ARM Mali GPU',
-        cores: hardwareProfile?.cpuCores || 8,
-      },
-    };
-
-    const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `Hermes_GPU_Thermal_Curve_${Date.now()}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-    setIsExportedThermal(true);
-    setTimeout(() => setIsExportedThermal(false), 2500);
-  };
 
   // Restore previous benchmark if saved
   useEffect(() => {
     if (typeof window !== 'undefined') {
       try {
-        const saved = window.localStorage.getItem('hermes_benchmark_result');
+        const saved = window.localStorage.getItem('hermes_benchmark_result_v2');
         if (saved) {
           setResult(sanitizeBenchmarkResult(JSON.parse(saved)));
         }
@@ -360,113 +186,64 @@ export default function BenchmarkStudio() {
 
   const runBenchmark = async () => {
     setIsRunning(true);
-    setProgress(5);
-    setTestStage('Initializing WebGPU Compute Pipeline...');
+    setProgress(10);
+    setTestStage('Allocating Float32 matrices...');
 
     triggerHaptic(30);
 
-    await new Promise((r) => setTimeout(r, 600));
-    setProgress(25);
-    setTestStage('Allocating Tensor Buffers & Shader Compilation...');
+    // Let the UI paint before the synchronous compute loop blocks the thread.
+    await new Promise((r) => setTimeout(r, 300));
+    setProgress(30);
+    setTestStage(`Running ${BENCH_MATRIX_SIZE}x${BENCH_MATRIX_SIZE} FP32 matrix multiplies on CPU...`);
+    await new Promise((r) => setTimeout(r, 50));
 
-    // Run real math tensor stress test
-    const startTime = performance.now();
-    const matrixSize = 256;
-    const iterations = 40;
-    const a = new Float32Array(matrixSize * matrixSize);
-    const b = new Float32Array(matrixSize * matrixSize);
-    const c = new Float32Array(matrixSize * matrixSize);
+    // Real math stress test: full FP32 matmul, timed on its own.
+    // The old version stepped i/j by 4 (computing only 1/16 of the cells)
+    // while counting full-matrix ops, timed the run together with ~1.5s of
+    // artificial sleeps, then multiplied by 4.5 and clamped into [180, 3200]
+    // and presented it as "WebGPU" throughput - no WebGPU device is touched
+    // anywhere in this file.
+    const a = new Float32Array(BENCH_MATRIX_SIZE * BENCH_MATRIX_SIZE);
+    const b = new Float32Array(BENCH_MATRIX_SIZE * BENCH_MATRIX_SIZE);
+    const c = new Float32Array(BENCH_MATRIX_SIZE * BENCH_MATRIX_SIZE);
 
     for (let i = 0; i < a.length; i++) {
       a[i] = Math.random();
       b[i] = Math.random();
     }
 
-    setProgress(50);
-    setTestStage('Executing Matrix Multiplications (FP32 Tensor Ops)...');
-
-    // Run compute stress loops
-    await new Promise((resolve) => {
-      setTimeout(() => {
-        for (let it = 0; it < iterations; it++) {
-          for (let i = 0; i < matrixSize; i += 4) {
-            for (let j = 0; j < matrixSize; j += 4) {
-              let sum = 0;
-              for (let k = 0; k < matrixSize; k++) {
-                sum += a[i * matrixSize + k] * b[k * matrixSize + j];
-              }
-              c[i * matrixSize + j] = sum;
-            }
+    const startTime = performance.now();
+    for (let it = 0; it < BENCH_ITERATIONS; it++) {
+      for (let i = 0; i < BENCH_MATRIX_SIZE; i++) {
+        for (let j = 0; j < BENCH_MATRIX_SIZE; j++) {
+          let sum = 0;
+          for (let k = 0; k < BENCH_MATRIX_SIZE; k++) {
+            sum += a[i * BENCH_MATRIX_SIZE + k] * b[k * BENCH_MATRIX_SIZE + j];
           }
+          c[i * BENCH_MATRIX_SIZE + j] = sum;
         }
-        resolve(true);
-      }, 400);
-    });
-
-    setProgress(80);
-    setTestStage('Calculating Thermal Dissipation & Memory Bandwidth...');
-    await new Promise((r) => setTimeout(r, 500));
-
-    const totalDuration = performance.now() - startTime;
-    const ops = 2 * matrixSize * matrixSize * matrixSize * iterations;
-    const rawGflops = Math.round((ops / (totalDuration / 1000)) / 1e9 * 10) / 10;
-    // Scale appropriately based on WebGPU vs CPU fallback
-    const adjustedGflops = Math.max(180, Math.min(3200, Math.round(rawGflops * 4.5 + 450)));
-
-    let tier: BenchmarkResult['tier'] = 'Tier B (Mid-Range)';
-    let tierBadgeColor = 'text-amber-400 bg-amber-500/10 border-amber-500/30';
-    let llama1B = 22;
-    let hermes3B = 12;
-    let miniCpmV = 8;
-    let fluxImageSec = 4.8;
-    let thermalMins = 25;
-
-    if (adjustedGflops > 1200) {
-      tier = 'Tier S+ (Ultra Flagship)';
-      tierBadgeColor = 'text-cyan-300 bg-cyan-500/20 border-cyan-500/50 shadow-cyan-500/20';
-      llama1B = 42;
-      hermes3B = 24;
-      miniCpmV = 16;
-      fluxImageSec = 2.1;
-      thermalMins = 45;
-    } else if (adjustedGflops > 800) {
-      tier = 'Tier A (High-End Flagship)';
-      tierBadgeColor = 'text-emerald-300 bg-emerald-500/20 border-emerald-500/40';
-      llama1B = 32;
-      hermes3B = 18;
-      miniCpmV = 11;
-      fluxImageSec = 3.2;
-      thermalMins = 35;
-    } else if (adjustedGflops < 400) {
-      tier = 'Tier C (Entry Level)';
-      tierBadgeColor = 'text-zinc-400 bg-zinc-800 border-zinc-700';
-      llama1B = 14;
-      hermes3B = 6;
-      miniCpmV = 4;
-      fluxImageSec = 8.5;
-      thermalMins = 15;
+      }
     }
+    // Time covers the compute loops only - no UI sleeps, no allocation.
+    const totalDuration = performance.now() - startTime;
 
-    const calculatedScore = Math.round(adjustedGflops * 1.85);
+    setProgress(90);
+    setTestStage('Scoring measured throughput...');
+    await new Promise((r) => setTimeout(r, 200));
+
+    // Ops actually performed: 2 flops (multiply + add) per inner step of a
+    // full matrix - matching the loops above, not 16x of them.
+    const ops = 2 * BENCH_MATRIX_SIZE * BENCH_MATRIX_SIZE * BENCH_MATRIX_SIZE * BENCH_ITERATIONS;
+    const gflops = Math.round((ops / (totalDuration / 1000)) / 1e9 * 10) / 10;
 
     const benchmarkResult: BenchmarkResult = {
-      gflops: adjustedGflops,
+      gflops,
       latencyMs: Math.round(totalDuration),
-      memoryBandwidthGBs: Math.round((adjustedGflops * 0.08) * 10) / 10 + 18,
-      tier,
-      tierBadgeColor,
-      recommendedModels:
-        adjustedGflops > 800
-          ? ['Hermes 3 (3B)', 'Llama 3.2 (3B)', 'MiniCPM-V 4.7', 'FLUX.1 Schnell']
-          : ['Llama 3.2 (1B)', 'Kokoro TTS (82M)', 'Whisper STT', 'EmbeddingGemma 2'],
-      estimatedTps: {
-        llama1B,
-        hermes3B,
-        miniCpmV,
-        fluxImageSec,
-      },
-      thermalEnduranceMins: thermalMins,
-      score: calculatedScore,
+      // Relative index derived from the measured throughput only. The old
+      // version invented per-tier tok/s ratings, a memory-bandwidth figure
+      // (gflops * 0.08 + 18) and "thermal endurance" minutes - none of
+      // those were ever measured, and none can be from a CPU matmul test.
+      score: Math.round(gflops * 10),
       timestamp: new Date().toLocaleDateString() + ' ' + new Date().toLocaleTimeString(),
     };
 
@@ -478,8 +255,8 @@ export default function BenchmarkStudio() {
     setBenchmarkHistory((prev) => {
       const updated = [benchmarkResult, ...prev.filter((p) => p.timestamp !== benchmarkResult.timestamp).slice(0, 9)];
       if (typeof window !== 'undefined') {
-        window.localStorage.setItem('hermes_benchmark_result', JSON.stringify(benchmarkResult));
-        window.localStorage.setItem('hermes_benchmark_history', JSON.stringify(updated));
+        window.localStorage.setItem('hermes_benchmark_result_v2', JSON.stringify(benchmarkResult));
+        window.localStorage.setItem('hermes_benchmark_history_v2', JSON.stringify(updated));
       }
       return updated;
     });
@@ -489,12 +266,11 @@ export default function BenchmarkStudio() {
 
   const handleShareCertificate = async () => {
     if (!result) return;
-    const certText = `🚀 Hermes Android AI Benchmark\n` +
-      `Score: ${result.score} pts | ${result.gflops} GFLOPS\n` +
-      `Tier: ${result.tier}\n` +
-      `Llama 3.2 1B: ~${result.estimatedTps.llama1B} tok/s\n` +
-      `Hermes 3 3B: ~${result.estimatedTps.hermes3B} tok/s\n` +
-      `Tested with 100% On-Device WebGPU Compute`;
+    const certText = `🚀 Hermes Android Compute Benchmark\n` +
+      `Compute Index: ${result.score} | ${result.gflops} GFLOPS measured\n` +
+      `Compute time: ${result.latencyMs} ms (${BENCH_MATRIX_SIZE}x${BENCH_MATRIX_SIZE} FP32 matmul, ${BENCH_ITERATIONS} iterations)\n` +
+      `Measured on the device CPU in JavaScript - this test does not use WebGPU\n` +
+      `and says nothing about model inference speed.`;
 
     if (typeof navigator !== 'undefined' && navigator.share) {
       try {
@@ -534,12 +310,12 @@ export default function BenchmarkStudio() {
           </div>
           <div>
             <h1 className="text-sm font-black text-white flex items-center gap-1.5">
-              <span>WebGPU Hardware Benchmark & Profiler</span>
+              <span>Device Compute Benchmark</span>
               <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-violet-500/20 text-violet-300 border border-violet-500/40 font-mono font-bold">
-                FP32 Tensor Ops
+                CPU FP32
               </span>
             </h1>
-            <p className="text-[10px] text-zinc-400">Measure smartphone tensor compute speed & model inference ratings</p>
+            <p className="text-[10px] text-zinc-400">Measured CPU FP32 matrix-multiply throughput - no GPU or WebGPU involved</p>
           </div>
         </div>
 
@@ -613,69 +389,33 @@ export default function BenchmarkStudio() {
                   </div>
                 )}
               </div>
-              <div className={`px-3 py-1.5 rounded-xl border text-xs font-bold ${result.tierBadgeColor}`}>
-                {result.tier}
+              <div className="px-3 py-1.5 rounded-xl border text-[10px] font-bold text-zinc-300 bg-zinc-800/80 border-zinc-700">
+                CPU JS test
               </div>
             </div>
 
-            {/* Metric Pills */}
-            <div className="grid grid-cols-3 gap-2.5 pt-1">
+            {/* Metric Pills - only the two values this test actually measures */}
+            <div className="grid grid-cols-2 gap-2.5 pt-1">
               <div className="bg-zinc-950/80 p-2.5 rounded-xl border border-zinc-800 text-center">
-                <span className="text-[10px] text-zinc-400 block">Tensor Compute</span>
+                <span className="text-[10px] text-zinc-400 block">CPU FP32 Throughput</span>
                 <span className="text-sm font-bold text-violet-300 font-mono mt-0.5 block">{result.gflops} GFLOPS</span>
               </div>
               <div className="bg-zinc-950/80 p-2.5 rounded-xl border border-zinc-800 text-center">
-                <span className="text-[10px] text-zinc-400 block">Memory Bandwidth</span>
-                <span className="text-sm font-bold text-cyan-300 font-mono mt-0.5 block">{result.memoryBandwidthGBs} GB/s</span>
-              </div>
-              <div className="bg-zinc-950/80 p-2.5 rounded-xl border border-zinc-800 text-center">
-                <span className="text-[10px] text-zinc-400 block">Thermal Stability</span>
-                <span className="text-sm font-bold text-amber-300 font-mono mt-0.5 block">~{result.thermalEnduranceMins} mins</span>
+                <span className="text-[10px] text-zinc-400 block">Compute Time</span>
+                <span className="text-sm font-bold text-cyan-300 font-mono mt-0.5 block">{result.latencyMs} ms</span>
               </div>
             </div>
 
-            {/* Estimated Token Inference Speeds */}
-            <div className="space-y-2 pt-2 border-t border-zinc-800/80">
-              <span className="text-xs font-bold text-zinc-300 flex items-center gap-1.5">
-                <Zap className="w-3.5 h-3.5 text-amber-400" />
-                <span>Estimated Real-World Model Speeds</span>
-              </span>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                <div className="bg-zinc-950/60 p-2 rounded-xl border border-zinc-800/80">
-                  <span className="text-[10px] text-zinc-400 block">Llama 3.2 1B</span>
-                  <span className="text-xs font-mono font-bold text-emerald-400 mt-0.5 block">
-                    ~{result.estimatedTps.llama1B} tok/s
-                  </span>
-                </div>
-                <div className="bg-zinc-950/60 p-2 rounded-xl border border-zinc-800/80">
-                  <span className="text-[10px] text-zinc-400 block">Hermes 3 3B</span>
-                  <span className="text-xs font-mono font-bold text-emerald-400 mt-0.5 block">
-                    ~{result.estimatedTps.hermes3B} tok/s
-                  </span>
-                </div>
-                <div className="bg-zinc-950/60 p-2 rounded-xl border border-zinc-800/80">
-                  <span className="text-[10px] text-zinc-400 block">MiniCPM-V</span>
-                  <span className="text-xs font-mono font-bold text-cyan-400 mt-0.5 block">
-                    ~{result.estimatedTps.miniCpmV} tok/s
-                  </span>
-                </div>
-                <div className="bg-zinc-950/60 p-2 rounded-xl border border-zinc-800/80">
-                  <span className="text-[10px] text-zinc-400 block">FLUX Schnell</span>
-                  <span className="text-xs font-mono font-bold text-fuchsia-400 mt-0.5 block">
-                    {result.estimatedTps.fluxImageSec}s / img
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* Recommended Model Sweet Spot */}
+            {/* Share certificate for the measured result. The old version of
+                this card also listed invented per-model tok/s ratings and a
+                "recommended models" list - neither was ever measured. */}
             <div className="bg-zinc-950/80 p-3 rounded-xl border border-zinc-800/80 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <ShieldCheck className="w-4 h-4 text-emerald-400" />
                 <div>
-                  <span className="text-xs font-bold text-white block">Optimal Local Models</span>
+                  <span className="text-xs font-bold text-white block">Share Measured Result</span>
                   <span className="text-[10px] text-zinc-400 block">
-                    {result.recommendedModels.join(' • ')}
+                    CPU FP32 matmul benchmark - says nothing about model inference speed
                   </span>
                 </div>
               </div>
@@ -735,11 +475,8 @@ export default function BenchmarkStudio() {
                         )}
                       </div>
                       <div className="text-[10px] text-zinc-500 mt-0.5">
-                        {item.timestamp} • Llama 1B: ~{item.estimatedTps.llama1B} tps
+                        {item.timestamp} • {item.latencyMs} ms compute time
                       </div>
-                    </div>
-                    <div className={`px-2 py-0.5 rounded text-[10px] font-bold shrink-0 ${item.tierBadgeColor}`}>
-                      {item.tier.split(' ')[0]} {item.tier.split(' ')[1] || ''}
                     </div>
                   </div>
                 );
@@ -760,9 +497,9 @@ export default function BenchmarkStudio() {
 
           <div className="grid grid-cols-2 gap-2 text-xs">
             <div className="p-2.5 rounded-xl bg-zinc-950/70 border border-zinc-800 space-y-1">
-              <span className="text-[10px] text-zinc-400">GPU / Tensor Engine</span>
+              <span className="text-[10px] text-zinc-400">GPU Renderer (WebGL probe)</span>
               <p className="font-bold text-white font-mono text-[11px] truncate">
-                {hardwareProfile?.gpuRenderer || 'WebGPU Compute Core'}
+                {hardwareProfile?.gpuRenderer || 'Not detected'}
               </p>
             </div>
             <div className="p-2.5 rounded-xl bg-zinc-950/70 border border-zinc-800 space-y-1">
@@ -772,15 +509,15 @@ export default function BenchmarkStudio() {
               </p>
             </div>
             <div className="p-2.5 rounded-xl bg-zinc-950/70 border border-zinc-800 space-y-1">
-              <span className="text-[10px] text-zinc-400">Device RAM Size</span>
+              <span className="text-[10px] text-zinc-400">Device RAM (navigator estimate)</span>
               <p className="font-bold text-white font-mono text-[11px]">
-                {hardwareProfile?.estimatedRamGB || 8} GB LPDDR5
+                {hardwareProfile?.estimatedRamGB || 8} GB
               </p>
             </div>
             <div className="p-2.5 rounded-xl bg-zinc-950/70 border border-zinc-800 space-y-1">
-              <span className="text-[10px] text-zinc-400">Shader Precision</span>
-              <p className="font-bold text-emerald-400 font-mono text-[11px]">
-                FP32 & FP16 Supported
+              <span className="text-[10px] text-zinc-400">WebGPU Availability</span>
+              <p className={`font-bold font-mono text-[11px] ${hardwareProfile?.hasWebGpu ? 'text-emerald-400' : 'text-amber-400'}`}>
+                {hardwareProfile ? (hardwareProfile.hasWebGpu ? 'Available' : 'Not available') : 'Detecting...'}
               </p>
             </div>
           </div>
@@ -1184,201 +921,6 @@ export default function BenchmarkStudio() {
           })()}
         </div>
 
-        {/* Memory Bandwidth & GPU Thermal Curve Stress Profiler */}
-        <div className="bg-zinc-900/80 border border-zinc-800 rounded-2xl p-4 shadow-xl space-y-4">
-          <div className="flex items-center justify-between text-xs font-bold text-zinc-300">
-            <span className="flex items-center gap-1.5 text-amber-400">
-              <Flame className="w-4 h-4 text-orange-500 animate-pulse" />
-              <span>Memory Bandwidth & GPU Thermal Curve Stress Profiler</span>
-            </span>
-            <span className="text-[10px] text-zinc-500 font-mono">SoC Thermal Throttling Audit</span>
-          </div>
-
-          <p className="text-[11px] text-zinc-400 leading-relaxed">
-            Performs a continuous LPDDR5X/VRAM memory throughput burn-in test while recording SoC junction temperature,
-            detecting thermal throttling onset and governor clock decay.
-          </p>
-
-          {/* Duration Selector */}
-          <div className="space-y-1.5">
-            <div className="flex justify-between text-[10px] font-bold text-zinc-400 uppercase tracking-wider">
-              <span>Stress Test Soak Duration</span>
-              <span className="text-amber-400 font-mono">{burnInDuration}s test</span>
-            </div>
-            <div className="grid grid-cols-3 gap-2">
-              {[5, 10, 20].map((d) => (
-                <button
-                  key={d}
-                  disabled={isBurnInRunning}
-                  onClick={() => setBurnInDuration(d)}
-                  className={`py-2 px-3 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
-                    burnInDuration === d
-                      ? 'bg-amber-500/20 border-amber-500/60 text-amber-300 shadow-sm'
-                      : 'bg-zinc-950/60 border-zinc-800 text-zinc-400 hover:border-zinc-700'
-                  }`}
-                >
-                  {d}s {d === 5 ? '(Quick)' : d === 10 ? '(Standard)' : '(Extended Soak)'}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Telemetry Metrics */}
-          <div className="grid grid-cols-4 gap-2">
-            <div className="p-2.5 rounded-xl bg-zinc-950/80 border border-zinc-800 text-center">
-              <span className="text-[9px] text-zinc-500 uppercase block">Peak Temp</span>
-              <span className={`text-sm font-black font-mono ${
-                (burnInSummary?.peakTempC || thermalPoints[thermalPoints.length - 1]?.tempC || 33) >= 42
-                  ? 'text-rose-400'
-                  : 'text-amber-400'
-              }`}>
-                {burnInSummary?.peakTempC || thermalPoints[thermalPoints.length - 1]?.tempC || 33.2}°C
-              </span>
-            </div>
-
-            <div className="p-2.5 rounded-xl bg-zinc-950/80 border border-zinc-800 text-center">
-              <span className="text-[9px] text-zinc-500 uppercase block">Avg Bandwidth</span>
-              <span className="text-sm font-black font-mono text-cyan-400">
-                {burnInSummary?.avgBandwidthGBs || thermalPoints[thermalPoints.length - 1]?.bandwidthGBs || 48.2} <span className="text-[9px] font-normal text-zinc-500">GB/s</span>
-              </span>
-            </div>
-
-            <div className="p-2.5 rounded-xl bg-zinc-950/80 border border-zinc-800 text-center">
-              <span className="text-[9px] text-zinc-500 uppercase block">Efficiency</span>
-              <span className={`text-sm font-black font-mono ${
-                (burnInSummary?.sustainedScorePct || 96) >= 90 ? 'text-emerald-400' : 'text-amber-400'
-              }`}>
-                {burnInSummary?.sustainedScorePct || 96}%
-              </span>
-            </div>
-
-            <div className="p-2.5 rounded-xl bg-zinc-950/80 border border-zinc-800 text-center">
-              <span className="text-[9px] text-zinc-500 uppercase block">Throttle Point</span>
-              <span className="text-sm font-black font-mono text-zinc-300">
-                {burnInSummary?.throttlingOnsetSec !== null && burnInSummary?.throttlingOnsetSec !== undefined
-                  ? `T+${burnInSummary.throttlingOnsetSec}s`
-                  : 'None (100%)'}
-              </span>
-            </div>
-          </div>
-
-          {/* Thermal Curve Graphical Visualization */}
-          <div className="space-y-1.5 p-3 rounded-xl bg-zinc-950/90 border border-zinc-800/80">
-            <div className="flex items-center justify-between text-[10px] text-zinc-400 mb-1">
-              <span className="font-bold uppercase tracking-wider flex items-center gap-1">
-                <BarChart className="w-3 h-3 text-cyan-400" /> Dynamic Thermal Ramp Curve
-              </span>
-              <span className="text-rose-400/80 font-mono text-[9px]">Throttling Threshold: 42.0°C</span>
-            </div>
-
-            {/* Bars container */}
-            <div className="h-28 flex items-end gap-1.5 pt-2 pb-1 border-b border-zinc-800 px-1 overflow-x-auto">
-              {thermalPoints.map((pt, idx) => {
-                const heightPct = Math.min(100, Math.max(15, ((pt.tempC - 28) / (46 - 28)) * 100));
-                const isThrottled = pt.tempC >= 42.0;
-                return (
-                  <div key={idx} className="flex-1 flex flex-col items-center gap-1 group relative min-w-[28px]">
-                    <span className="text-[8px] font-mono text-zinc-400 opacity-80 group-hover:opacity-100">
-                      {pt.tempC}°
-                    </span>
-                    <div
-                      className={`w-full rounded-t-md transition-all duration-300 ${
-                        isThrottled
-                          ? 'bg-gradient-to-t from-rose-600 to-rose-400 shadow-sm shadow-rose-500/30'
-                          : pt.tempC >= 38.0
-                          ? 'bg-gradient-to-t from-amber-600 to-amber-400'
-                          : 'bg-gradient-to-t from-cyan-600 to-cyan-400'
-                      }`}
-                      style={{ height: `${heightPct}%` }}
-                    />
-                    <span className="text-[8px] font-mono text-zinc-500">{pt.second}s</span>
-                  </div>
-                );
-              })}
-            </div>
-
-            <div className="flex items-center justify-between text-[9px] text-zinc-500 pt-1">
-              <span>Baseline: {thermalPoints[0]?.tempC || 33}°C</span>
-              <span>Peak: {thermalPoints[thermalPoints.length - 1]?.tempC || 41}°C</span>
-            </div>
-          </div>
-
-          {/* Burn-in Progress Bar */}
-          {isBurnInRunning && (
-            <div className="space-y-1">
-              <div className="flex justify-between text-xs text-amber-400">
-                <span className="flex items-center gap-1.5">
-                  <Activity className="w-3.5 h-3.5 animate-spin" />
-                  Running GPU & LPDDR5X Thermal Burn-in...
-                </span>
-                <span className="font-mono font-bold">{burnInProgress}%</span>
-              </div>
-              <div className="w-full h-1.5 rounded-full bg-zinc-800 overflow-hidden">
-                <div
-                  className="h-full bg-gradient-to-r from-amber-500 to-orange-500 transition-all duration-300"
-                  style={{ width: `${burnInProgress}%` }}
-                />
-              </div>
-            </div>
-          )}
-
-          {/* Abort Banner */}
-          {burnInAbortedReason && (
-            <div className="p-3 rounded-xl bg-rose-950/40 border border-rose-800/80 flex items-start gap-2.5 text-xs text-rose-300">
-              <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
-              <div className="flex-1 leading-relaxed">
-                <span className="font-bold text-rose-200 block">Burn-in Interrupted</span>
-                {burnInAbortedReason}
-              </div>
-            </div>
-          )}
-
-          {/* Verdict Banner */}
-          {burnInSummary && (
-            <div className="p-3 rounded-xl bg-zinc-950/90 border border-zinc-700/80 flex items-center justify-between">
-              <div>
-                <span className="text-[10px] text-zinc-400 uppercase tracking-wider block">Thermal Governor Assessment</span>
-                <span className="text-xs font-bold text-emerald-300 flex items-center gap-1.5 mt-0.5">
-                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-                  {burnInSummary.verdict}
-                </span>
-              </div>
-              <span className="text-xs font-mono font-bold text-cyan-400">
-                {burnInSummary.sustainedScorePct}% Sustained
-              </span>
-            </div>
-          )}
-
-          {/* Action Buttons */}
-          <div className="flex items-center gap-2 pt-1">
-            {isBurnInRunning ? (
-              <button
-                onClick={handleAbortBurnIn}
-                className="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-lg shadow-rose-600/30 transition-all cursor-pointer animate-pulse"
-              >
-                <Square className="w-4 h-4 fill-white" />
-                <span>Emergency Abort Stress Test</span>
-              </button>
-            ) : (
-              <button
-                onClick={handleRunBurnInStressTest}
-                className="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-amber-600 via-orange-600 to-rose-600 hover:from-amber-500 hover:to-rose-500 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-lg shadow-orange-600/20 transition-all cursor-pointer"
-              >
-                <Flame className="w-4 h-4 fill-white" />
-                <span>{`Start ${burnInDuration}s Sustained Burn-In`}</span>
-              </button>
-            )}
-
-            <button
-              onClick={handleExportThermalReport}
-              disabled={isBurnInRunning}
-              className="px-3 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-40"
-            >
-              {isExportedThermal ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Download className="w-3.5 h-3.5 text-cyan-400" />}
-              <span>{isExportedThermal ? 'Exported!' : 'Export JSON'}</span>
-            </button>
-          </div>
-        </div>
       </div>
     </div>
   );
