@@ -364,6 +364,7 @@ export default function VoiceStudio() {
   const [cloneRate, setCloneRate] = useState(1.0);
   const [cloneFormant, setCloneFormant] = useState<CloneFormant>('warm');
   const [saveSuccessMsg, setSaveSuccessMsg] = useState<string | null>(null);
+  const saveSuccessMsgTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [silenceTimeoutSec, setSilenceTimeoutSec] = useState<number>(3);
   const silenceDetectorRef = useRef<SilenceDetector | null>(null);
 
@@ -503,6 +504,10 @@ export default function VoiceStudio() {
     if (clonerAnimFrameRef.current) {
       cancelAnimationFrame(clonerAnimFrameRef.current);
       clonerAnimFrameRef.current = null;
+    }
+    if (saveSuccessMsgTimeoutRef.current) {
+      clearTimeout(saveSuccessMsgTimeoutRef.current);
+      saveSuccessMsgTimeoutRef.current = null;
     }
     if (vocoderFeedbackTimeoutRef.current) {
       clearTimeout(vocoderFeedbackTimeoutRef.current);
@@ -681,7 +686,11 @@ export default function VoiceStudio() {
     setCloneName('');
     setSaveSuccessMsg(`Saved "${newProfile.name}" to neural voice profiles!`);
     triggerHaptic([40, 30, 40]);
-    setTimeout(() => setSaveSuccessMsg(null), 3000);
+    if (saveSuccessMsgTimeoutRef.current) clearTimeout(saveSuccessMsgTimeoutRef.current);
+    saveSuccessMsgTimeoutRef.current = setTimeout(() => {
+      setSaveSuccessMsg(null);
+      saveSuccessMsgTimeoutRef.current = null;
+    }, 3000);
   };
 
   const handleDeleteCustomProfile = (id: string) => {
