@@ -143,11 +143,15 @@ export default function ImageStudio() {
         fullPrompt,
         currentModel?.name || 'FLUX.1 Schnell',
         (text: string, pct: number) => {
+          if (controller.signal.aborted) return;
           setProgressStatus(text);
           setProgressPct(pct);
         },
         controller.signal
       );
+
+      // A cancelled attempt must not publish a result that arrived late.
+      if (controller.signal.aborted) return;
 
       const meta = getLastImageGenerationMeta();
       if (!meta.isRealDiffusion) {
@@ -174,7 +178,7 @@ export default function ImageStudio() {
       triggerHaptic('success');
     } catch (err: unknown) {
       const msg = (err as Error)?.message || 'diffusion engine error';
-      if (msg.includes('cancelled') || msg.includes('stopped')) {
+      if (controller.signal.aborted || msg.includes('cancelled') || msg.includes('stopped')) {
         setProgressStatus('Generation cancelled.');
       } else {
         setGenerationError(msg);
@@ -182,9 +186,13 @@ export default function ImageStudio() {
         triggerHaptic('warning');
       }
     } finally {
-      setLocalGenerating(false);
-      abortControllerRef.current = null;
+      // Only this attempt may clear state; a newer attempt must stay busy.
+      if (abortControllerRef.current === controller) {
+        abortControllerRef.current = null;
+        setLocalGenerating(false);
+      }
       setTimeout(() => {
+        if (abortControllerRef.current) return;
         setProgressPct(0);
         setProgressStatus('');
       }, 1500);
@@ -196,7 +204,8 @@ export default function ImageStudio() {
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
     }
-    setLocalGenerating(false);
+    // Keep `localGenerating` true until the aborted request settles; otherwise
+    // a quick retry can overlap it or have its shared progress/state cleared.
     setProgressStatus('Generation cancelled.');
     setProgressPct(0);
   };
