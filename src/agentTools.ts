@@ -45,8 +45,7 @@ export const AGENT_TOOLS: AgentTool[] = [
         const ddgUrl = `https://api.duckduckgo.com/?q=${encodeURIComponent(q)}&format=json&no_html=1&skip_disambig=1`;
         const ctrl = new AbortController();
         const timeoutId = setTimeout(() => ctrl.abort(), 4500);
-        const resp = await fetch(ddgUrl, { signal: ctrl.signal });
-        clearTimeout(timeoutId);
+        const resp = await fetch(ddgUrl, { signal: ctrl.signal }).finally(() => clearTimeout(timeoutId));
 
         // Any HTTP response means the endpoint was reached - even an error
         // status (429 rate limit, 5xx). Only a thrown fetch means unreachable.
@@ -79,8 +78,7 @@ export const AGENT_TOOLS: AgentTool[] = [
         const wikiUrl = `https://en.wikipedia.org/w/api.php?action=opensearch&search=${encodeURIComponent(q)}&limit=3&namespace=0&format=json&origin=*`;
         const ctrl2 = new AbortController();
         const timeoutId2 = setTimeout(() => ctrl2.abort(), 3500);
-        const wikiResp = await fetch(wikiUrl, { signal: ctrl2.signal });
-        clearTimeout(timeoutId2);
+        const wikiResp = await fetch(wikiUrl, { signal: ctrl2.signal }).finally(() => clearTimeout(timeoutId2));
 
         networkReached = true;
         answered.push('Wikipedia');
