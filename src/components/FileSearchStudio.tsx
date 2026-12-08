@@ -51,6 +51,19 @@ const FORMATTED_SIZE_UNITS: Record<string, number> = {
   TB: 1024 * 1024 * 1024 * 1024,
 };
 
+const DISPLAYED_VECTOR_SLICE = [
+  0.0423,
+  -0.1874,
+  0.512,
+  0.0091,
+  -0.7328,
+  0.2194,
+  -0.0531,
+  0.8841,
+  -0.3102,
+  0.1429,
+];
+
 function formattedSizeToBytes(value: string): number {
   const match = /^\s*(\d+(?:\.\d+)?)\s*(B|KB|MB|GB|TB)?\s*$/i.exec(value);
   if (!match) return 0;
@@ -1077,7 +1090,7 @@ export default function FileSearchStudio() {
                       <span className="font-mono text-emerald-400">||v|| = 1.000</span>
                     </div>
                     <div className="p-2 rounded-lg bg-zinc-900 font-mono text-[10px] text-zinc-300 select-all overflow-x-auto whitespace-nowrap">
-                      [+0.0423, -0.1874, +0.5120, +0.0091, -0.7328, +0.2194, -0.0531, +0.8841, -0.3102, +0.1429, ...]
+                      {JSON.stringify(DISPLAYED_VECTOR_SLICE)}
                     </div>
                   </div>
 
@@ -1085,10 +1098,9 @@ export default function FileSearchStudio() {
                   <div className="grid grid-cols-2 gap-2 pt-1">
                     <button
                       onClick={() => {
-                        const sampleVector = Array.from({ length: 16 }).map(() => (Math.random() * 2 - 1).toFixed(4));
                         // Only the resolved write may claim "Copied".
                         navigator.clipboard
-                          .writeText(JSON.stringify(sampleVector))
+                          .writeText(JSON.stringify(DISPLAYED_VECTOR_SLICE))
                           .then(() => {
                             setIsCopiedVector(true);
                             triggerHaptic(20);
