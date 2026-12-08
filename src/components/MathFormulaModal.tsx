@@ -1,7 +1,7 @@
 'use client';
 
 import { triggerHaptic } from '@/utils/haptics';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   X,
   Calculator,
@@ -111,6 +111,7 @@ export default function MathFormulaModal({
   const [selectedPresetIndex, setSelectedPresetIndex] = useState<number>(0);
   const [isCopied, setIsCopied] = useState<boolean>(false);
   const [, setIsSolving] = useState<boolean>(false);
+  const isCopiedTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // This modal is mounted once at app start (usually with an empty
   // initialLatex) and re-opened per message with a new formula. A one-shot
@@ -123,6 +124,12 @@ export default function MathFormulaModal({
     setIsSolving(false);
     setIsCopied(false);
   }, [isOpen, initialLatex]);
+
+  useEffect(() => {
+    return () => {
+      if (isCopiedTimeoutRef.current) clearTimeout(isCopiedTimeoutRef.current);
+    };
+  }, []);
 
   if (!isOpen) return null;
 
@@ -145,9 +152,13 @@ export default function MathFormulaModal({
     navigator.clipboard
       .writeText(latexInput)
       .then(() => {
+        if (isCopiedTimeoutRef.current) clearTimeout(isCopiedTimeoutRef.current);
         setIsCopied(true);
         triggerHaptic(25);
-        setTimeout(() => setIsCopied(false), 2000);
+        isCopiedTimeoutRef.current = setTimeout(() => {
+          setIsCopied(false);
+          isCopiedTimeoutRef.current = null;
+        }, 2000);
       })
       .catch(() => setIsCopied(false));
   };
