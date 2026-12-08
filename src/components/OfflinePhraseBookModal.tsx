@@ -122,6 +122,7 @@ export default function OfflinePhraseBookModal({ isOpen, onClose }: OfflinePhras
   const [ttsError, setTtsError] = useState(false);
   const [pinnedIds, setPinnedIds] = useState<Set<string>>(new Set());
   const synthRef = useRef<SpeechSynthesisUtterance | null>(null);
+  const copiedTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Only the newest utterance may touch speakingId. Tapping another phrase
   // cancels the old one, but its onend still lands later and used to clear
   // the mirror while the new phrase was audibly speaking.
@@ -182,15 +183,25 @@ export default function OfflinePhraseBookModal({ isOpen, onClose }: OfflinePhras
     });
   }, []);
 
+  useEffect(() => {
+    return () => {
+      if (copiedTimeoutRef.current) clearTimeout(copiedTimeoutRef.current);
+    };
+  }, []);
+
   const handleCopy = async (phrase: Phrase) => {
     const text = `${phrase.english}\n${phrase.translations[selectedLang.code]} (${phrase.phonetics[selectedLang.code]})`;
     if (typeof navigator === 'undefined' || !navigator.clipboard) return;
     // Only the resolved write may show the "Copied" checkmark; a rejected
     // write leaves the row untouched instead of claiming success.
     try { await navigator.clipboard.writeText(text); } catch (_) { return; }
+    if (copiedTimeoutRef.current) clearTimeout(copiedTimeoutRef.current);
     setCopiedId(phrase.id);
     triggerHaptic(25);
-    setTimeout(() => setCopiedId(null), 2000);
+    copiedTimeoutRef.current = setTimeout(() => {
+      setCopiedId(null);
+      copiedTimeoutRef.current = null;
+    }, 2000);
   };
 
   const togglePin = (id: string) => {
