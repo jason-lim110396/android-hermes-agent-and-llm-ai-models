@@ -175,7 +175,7 @@ export default function CameraModal({ isOpen, onClose, onCapture }: CameraModalP
   };
 
   const startCamera = async (facing: 'environment' | 'user') => {
-    if (typeof navigator === 'undefined' || !navigator.mediaDevices) return;
+    if (typeof navigator === 'undefined') return;
     // A successful Retry must clear the error screen that unmounted the
     // <video> element - without this the camera streams with no preview,
     // stuck behind the stale error, and every further Retry stacks another
