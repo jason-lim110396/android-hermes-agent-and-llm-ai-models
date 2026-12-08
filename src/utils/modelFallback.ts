@@ -137,8 +137,8 @@ export function loadFallbackSettings(): FallbackSettings {
           )
           .map((e, i) => ({
             id: typeof e.id === 'string' && e.id ? e.id : `entry-${i}`,
-            label: typeof e.label === 'string' && e.label ? e.label : e.endpoint,
-            endpoint: e.endpoint,
+            label: typeof e.label === 'string' && e.label ? e.label : e.endpoint.trim(),
+            endpoint: e.endpoint.trim(),
             apiKey: typeof e.apiKey === 'string' ? e.apiKey : undefined,
             model: typeof e.model === 'string' ? e.model : undefined,
           }))
