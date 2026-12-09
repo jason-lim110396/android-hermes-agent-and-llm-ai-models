@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   X,
   Play,
@@ -268,6 +268,7 @@ export default function CodeSandboxModal({
   const [activeTab, setActiveTab] = useState<'preview' | 'code' | 'console'>('preview');
   const [logs, setLogs] = useState<ConsoleEntry[]>([]);
   const [copied, setCopied] = useState(false);
+  const copiedTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Fresh session on every open. The FAB opens the sandbox with an empty
   // initialCode on purpose, but a falsy value used to be skipped by the old
@@ -282,6 +283,13 @@ export default function CodeSandboxModal({
     setCopied(false);
     setActiveTab('preview');
   }, [isOpen, initialCode]);
+
+  useEffect(() => () => {
+    if (copiedTimeoutRef.current) {
+      clearTimeout(copiedTimeoutRef.current);
+      copiedTimeoutRef.current = null;
+    }
+  }, []);
 
   // Console message listener from iframe sandbox
   useEffect(() => {
@@ -343,13 +351,21 @@ export default function CodeSandboxModal({
   };
 
   const handleCopyCode = async () => {
+    if (copiedTimeoutRef.current) {
+      clearTimeout(copiedTimeoutRef.current);
+      copiedTimeoutRef.current = null;
+    }
     try {
       await navigator.clipboard.writeText(code);
     } catch (_) {
+      setCopied(false);
       return; // Android WebView clipboard writes can reject; no false feedback.
     }
     setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    copiedTimeoutRef.current = setTimeout(() => {
+      setCopied(false);
+      copiedTimeoutRef.current = null;
+    }, 2000);
   };
 
   const handleDownload = () => {
