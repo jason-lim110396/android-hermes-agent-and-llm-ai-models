@@ -93,6 +93,7 @@ export default function NetworkSpeedModal({
   const [result, setResult] = useState<SpeedResult | null>(null);
   const [history, setHistory] = useState<SpeedResult[]>([]);
   const [copied, setCopied] = useState(false);
+  const copyTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
   const runIdRef = useRef(0);
 
@@ -115,6 +116,13 @@ export default function NetworkSpeedModal({
   }, [isOpen, cancelActiveTest]);
 
   useEffect(() => () => cancelActiveTest(), [cancelActiveTest]);
+
+  useEffect(() => () => {
+    if (copyTimeoutRef.current) {
+      clearTimeout(copyTimeoutRef.current);
+      copyTimeoutRef.current = null;
+    }
+  }, []);
 
   // Reset the view on each open: the previous test's result, phases and copy
   // flag used to survive close/reopen and show as if they were fresh.
@@ -316,15 +324,25 @@ export default function NetworkSpeedModal({
 • Ping: ${result.pingMs} ms  |  Jitter: ${result.jitterMs} ms
 • Signal: ${result.signalStrength}  |  Type: ${result.networkType}
 • Server: ${result.serverLocation}`;
-    if (navigator.clipboard) {
-      try {
-        await navigator.clipboard.writeText(text);
-      } catch (_) {
-        return; // Android WebView clipboard writes can reject; no false "Copied".
-      }
+    if (copyTimeoutRef.current) {
+      clearTimeout(copyTimeoutRef.current);
+      copyTimeoutRef.current = null;
+    }
+    if (typeof navigator === 'undefined' || !navigator.clipboard) {
+      setCopied(false); // No clipboard API: nothing was copied.
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch (_) {
+      setCopied(false); // Android WebView clipboard writes can reject; no false "Copied".
+      return;
     }
     setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    copyTimeoutRef.current = setTimeout(() => {
+      setCopied(false);
+      copyTimeoutRef.current = null;
+    }, 2000);
   };
 
   const handleAudit = () => {
