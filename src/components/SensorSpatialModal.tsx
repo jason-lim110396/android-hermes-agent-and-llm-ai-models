@@ -126,27 +126,18 @@ export default function SensorSpatialModal({
   const [geoLoc, setGeoLoc] = useState<{
     latitude: number;
     longitude: number;
-    altitude: number;
+    altitude: number | null;
     accuracy: number;
-    heading: number;
-    speed: number;
-    locality: string;
-  }>({
-    latitude: 1.3521,
-    longitude: 103.8198,
-    altitude: 24.5,
-    accuracy: 4.8,
-    heading: 42.5,
-    speed: 0.0,
-    locality: 'Downtown Metropolis · Precision GPS Fix',
-  });
+    heading: number | null;
+    speed: number | null;
+  } | null>(null);
   const [gpsStatus, setGpsStatus] = useState<'acquiring' | 'live' | 'denied' | 'unavailable'>('acquiring');
   const [ambientLux, setAmbientLux] = useState<number>(340);
   const [luxCategory, setLuxCategory] = useState<string>('Indoor / Office Studio (300-500 lux)');
   const [isCopied, setIsCopied] = useState<boolean>(false);
+  const copyTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [isCalibrating, setIsCalibrating] = useState<boolean>(false);
   const [lastRefreshed, setLastRefreshed] = useState<string>('Just now');
-  const orientationAlphaRef = useRef<number>(42.5);
 
   // Load saved calibration on open
   useEffect(() => {
@@ -154,6 +145,13 @@ export default function SensorSpatialModal({
       setCalibrationOffset(loadCalibrationOffset());
     }
   }, [isOpen]);
+
+  useEffect(() => () => {
+    if (copyTimeoutRef.current) {
+      clearTimeout(copyTimeoutRef.current);
+      copyTimeoutRef.current = null;
+    }
+  }, []);
 
   // Real Hardware Listeners
   useEffect(() => {
@@ -212,7 +210,6 @@ export default function SensorSpatialModal({
     const handleOrientation = (e: DeviceOrientationEvent) => {
       if (isFiniteNumber(e.alpha) && isFiniteNumber(e.beta) && isFiniteNumber(e.gamma)) {
         const alpha = +e.alpha.toFixed(1);
-        orientationAlphaRef.current = alpha;
         setRawOrientation({
           alpha,
           beta: +e.beta.toFixed(1),
@@ -246,16 +243,16 @@ export default function SensorSpatialModal({
     if (typeof navigator !== 'undefined' && 'geolocation' in navigator) {
       navigator.geolocation.getCurrentPosition(
         (pos) => {
-          setGpsStatus('live');
+          if (cancelled) return;
           setGeoLoc({
             latitude: +pos.coords.latitude.toFixed(4),
             longitude: +pos.coords.longitude.toFixed(4),
-            altitude: +(pos.coords.altitude || 24).toFixed(1),
-            accuracy: +(pos.coords.accuracy || 5).toFixed(1),
-            heading: +(pos.coords.heading || orientationAlphaRef.current).toFixed(1),
-            speed: +(pos.coords.speed || 0).toFixed(1),
-            locality: 'Live GPS Satellite Fix · Real-Time Coordinates',
+            altitude: pos.coords.altitude == null ? null : +pos.coords.altitude.toFixed(1),
+            accuracy: +pos.coords.accuracy.toFixed(1),
+            heading: pos.coords.heading == null ? null : +pos.coords.heading.toFixed(1),
+            speed: pos.coords.speed == null ? null : +pos.coords.speed.toFixed(1),
           });
+          setGpsStatus('live');
         },
         (err) => {
           if (cancelled) return;
@@ -263,6 +260,8 @@ export default function SensorSpatialModal({
         },
         { enableHighAccuracy: true, timeout: 6000 }
       );
+    } else {
+      setGpsStatus('unavailable');
     }
 
     // 5. Ambient Lux simulation / Sensor API
@@ -336,6 +335,11 @@ export default function SensorSpatialModal({
       ? `Calibrated (Tare offset: α=${calibrationOffset.alpha}°, β=${calibrationOffset.beta}°, γ=${calibrationOffset.gamma}°)`
       : 'Standard Absolute Horizon';
 
+    const gpsReport = gpsStatus === 'live' && geoLoc
+      ? `  • Lat/Long: ${geoLoc.latitude}° N, ${geoLoc.longitude}° E (±${geoLoc.accuracy}m)
+  • Altitude: ${geoLoc.altitude === null ? 'not reported' : `${geoLoc.altitude}m`}`
+      : `  • GPS status: ${gpsStatus}; no measured coordinates`;
+
     return `📱 **On-Device Hardware & Spatial Sensor Telemetry** (Recorded: ${lastRefreshed})
 - **Compass & Orientation** (${calibStatus}):
   • Heading (Azimuth): ${orientation.alpha}°
@@ -351,21 +355,36 @@ export default function SensorSpatialModal({
   • Bandwidth Downlink: ${networkInfo.downlink} Mbps
   • RTT Latency: ${networkInfo.rtt} ms
 - **Spatial GPS Fix**:
-  • Lat/Long: ${geoLoc.latitude}° N, ${geoLoc.longitude}° E (±${geoLoc.accuracy}m)
-  • Altitude: ${geoLoc.altitude}m | Locality: ${geoLoc.locality}
+${gpsReport}
 - **Ambient Environmental Illumination**:
   • Lux Sensor: ${ambientLux} lx (${luxCategory})
 *(Audited via Hermes Autonomous Edge Sensor Engine)*`;
-  }, [lastRefreshed, orientation, motionAcc, gForce, calibrationOffset, batteryState, networkInfo, geoLoc, ambientLux, luxCategory]);
+  }, [lastRefreshed, orientation, motionAcc, gForce, calibrationOffset, batteryState, networkInfo, geoLoc, gpsStatus, ambientLux, luxCategory]);
 
-  const handleCopyReport = () => {
+  const handleCopyReport = async () => {
     const text = getTelemetryReport();
-    if (typeof navigator !== 'undefined' && navigator.clipboard) {
-      navigator.clipboard.writeText(text);
-      setIsCopied(true);
-      triggerHaptic(30);
-      setTimeout(() => setIsCopied(false), 2500);
+    if (copyTimeoutRef.current) {
+      clearTimeout(copyTimeoutRef.current);
+      copyTimeoutRef.current = null;
     }
+    if (typeof navigator === 'undefined' || !navigator.clipboard) {
+      setIsCopied(false);
+      return;
+    }
+    try {
+      // Only show "Copied" after the clipboard write has resolved.
+      await navigator.clipboard.writeText(text);
+    } catch (_) {
+      setIsCopied(false);
+      return;
+    }
+
+    setIsCopied(true);
+    triggerHaptic(30);
+    copyTimeoutRef.current = setTimeout(() => {
+      setIsCopied(false);
+      copyTimeoutRef.current = null;
+    }, 2500);
   };
 
   const handleInsert = () => {
@@ -626,9 +645,9 @@ export default function SensorSpatialModal({
                 <PermissionDeniedNotice permissionName="Location (GPS)" />
               ) : gpsStatus === 'unavailable' ? (
                 <p className="text-[10px] font-mono text-amber-300/90 leading-snug">
-                  No GPS fix available on this device right now. Coordinates shown below are not a live position.
+                  No GPS fix available on this device right now.
                 </p>
-              ) : (
+              ) : gpsStatus === 'live' && geoLoc ? (
                 <div className="text-[10px] font-mono text-zinc-300 space-y-1">
                   <div>
                     <span className="text-zinc-500">Lat:</span> {geoLoc.latitude}° N
@@ -640,6 +659,10 @@ export default function SensorSpatialModal({
                     <span className="text-zinc-500">Accuracy:</span> ±{geoLoc.accuracy} m
                   </div>
                 </div>
+              ) : (
+                <p className="text-[10px] font-mono text-zinc-400 leading-snug">
+                  Acquiring a measured GPS fix...
+                </p>
               )}
             </div>
 
