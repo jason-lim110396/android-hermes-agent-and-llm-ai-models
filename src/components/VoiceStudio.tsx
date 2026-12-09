@@ -197,6 +197,7 @@ export default function VoiceStudio() {
   // speaking, committed to transcribedText only when a result is final.
   const [interimText, setInterimText] = useState('');
   const [copied, setCopied] = useState(false);
+  const copiedTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const [targetLang, setTargetLang] = useState('Spanish');
 
   // Audio DSP & Noise Gate State
@@ -604,6 +605,10 @@ export default function VoiceStudio() {
       clearTimeout(calibrationFeedbackTimeoutRef.current);
       calibrationFeedbackTimeoutRef.current = null;
     }
+    if (copiedTimeoutRef.current) {
+      clearTimeout(copiedTimeoutRef.current);
+      copiedTimeoutRef.current = null;
+    }
     // Invalidate any in-flight noise-floor measurement: its sampling loop
     // stops the mic and skips its state updates once the token no longer
     // matches (see calibrationRequestIdRef).
@@ -934,11 +939,25 @@ export default function VoiceStudio() {
     });
   };
 
-  const handleCopyTranscription = () => {
+  const handleCopyTranscription = async () => {
     if (!transcribedText) return;
-    navigator.clipboard.writeText(transcribedText);
+    if (copiedTimeoutRef.current) {
+      clearTimeout(copiedTimeoutRef.current);
+      copiedTimeoutRef.current = null;
+    }
+    try {
+      // Only show "Copied" after the WebView accepts the clipboard write.
+      await navigator.clipboard.writeText(transcribedText);
+    } catch (_) {
+      setCopied(false);
+      return;
+    }
+
     setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    copiedTimeoutRef.current = setTimeout(() => {
+      setCopied(false);
+      copiedTimeoutRef.current = null;
+    }, 2000);
   };
 
   const handleDownloadNote = () => {
