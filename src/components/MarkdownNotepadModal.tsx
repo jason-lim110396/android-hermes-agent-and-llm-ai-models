@@ -147,6 +147,8 @@ export default function MarkdownNotepadModal({
   const [viewMode, setViewMode] = useState<'edit' | 'preview'>('edit');
   const [copied, setCopied] = useState(false);
   const [inserted, setInserted] = useState(false);
+  const copiedTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const insertedTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const seededVaultRef = useRef(false);
 
   // Reload the vault from localStorage on every open. The modal stays mounted
@@ -190,7 +192,17 @@ export default function MarkdownNotepadModal({
 
   // If this component ever unmounts with an edit still in the debounce
   // window, commit it before the refs holding it disappear.
-  useEffect(() => () => flushVaultPersistNow(), []);
+  useEffect(() => () => {
+    flushVaultPersistNow();
+    if (copiedTimeoutRef.current) {
+      clearTimeout(copiedTimeoutRef.current);
+      copiedTimeoutRef.current = null;
+    }
+    if (insertedTimeoutRef.current) {
+      clearTimeout(insertedTimeoutRef.current);
+      insertedTimeoutRef.current = null;
+    }
+  }, []);
 
   // Flush a pending debounced vault write when the WebView is backgrounded or
   // about to be killed: JS timers suspend the moment the app is hidden, so a
@@ -279,16 +291,24 @@ export default function MarkdownNotepadModal({
     saveNotes(updated);
   };
 
-  const handleCopyContent = () => {
+  const handleCopyContent = async () => {
     if (!activeNote) return;
-    // Only report "Copied" when the clipboard write actually resolved.
-    navigator.clipboard
-      .writeText(activeNote.content)
-      .then(() => {
-        setCopied(true);
-        setTimeout(() => setCopied(false), 2000);
-      })
-      .catch(() => setCopied(false));
+    if (copiedTimeoutRef.current) {
+      clearTimeout(copiedTimeoutRef.current);
+      copiedTimeoutRef.current = null;
+    }
+    try {
+      // Only report "Copied" when the clipboard write actually resolved.
+      await navigator.clipboard.writeText(activeNote.content);
+    } catch (_) {
+      setCopied(false);
+      return;
+    }
+    setCopied(true);
+    copiedTimeoutRef.current = setTimeout(() => {
+      setCopied(false);
+      copiedTimeoutRef.current = null;
+    }, 2000);
   };
 
   const handleExportFile = () => {
@@ -304,9 +324,16 @@ export default function MarkdownNotepadModal({
 
   const handleInsertChat = () => {
     if (!activeNote || !onInsertIntoChat) return;
+    if (insertedTimeoutRef.current) {
+      clearTimeout(insertedTimeoutRef.current);
+      insertedTimeoutRef.current = null;
+    }
     onInsertIntoChat(`### ${activeNote.title}\n\n${activeNote.content}`);
     setInserted(true);
-    setTimeout(() => setInserted(false), 2000);
+    insertedTimeoutRef.current = setTimeout(() => {
+      setInserted(false);
+      insertedTimeoutRef.current = null;
+    }, 2000);
   };
 
   // Metrics
