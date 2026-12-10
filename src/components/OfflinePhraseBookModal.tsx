@@ -118,11 +118,13 @@ export default function OfflinePhraseBookModal({ isOpen, onClose }: OfflinePhras
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [clipboardError, setClipboardError] = useState(false);
   const [speakingId, setSpeakingId] = useState<string | null>(null);
   const [ttsError, setTtsError] = useState(false);
   const [pinnedIds, setPinnedIds] = useState<Set<string>>(new Set());
   const synthRef = useRef<SpeechSynthesisUtterance | null>(null);
   const copiedTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const copyRequestIdRef = useRef(0);
   // Only the newest utterance may touch speakingId. Tapping another phrase
   // cancels the old one, but its onend still lands later and used to clear
   // the mirror while the new phrase was audibly speaking.
@@ -184,17 +186,43 @@ export default function OfflinePhraseBookModal({ isOpen, onClose }: OfflinePhras
   }, []);
 
   useEffect(() => {
+    const copyRequestIds = copyRequestIdRef;
     return () => {
+      copyRequestIds.current++;
       if (copiedTimeoutRef.current) clearTimeout(copiedTimeoutRef.current);
     };
   }, []);
 
+  const clearCopiedFeedback = () => {
+    if (copiedTimeoutRef.current) clearTimeout(copiedTimeoutRef.current);
+    copiedTimeoutRef.current = null;
+    setCopiedId(null);
+  };
+
+  const showClipboardError = () => {
+    clearCopiedFeedback();
+    setClipboardError(true);
+    triggerHaptic([30, 30]);
+  };
+
   const handleCopy = async (phrase: Phrase) => {
+    const requestId = ++copyRequestIdRef.current;
     const text = `${phrase.english}\n${phrase.translations[selectedLang.code]} (${phrase.phonetics[selectedLang.code]})`;
-    if (typeof navigator === 'undefined' || !navigator.clipboard) return;
-    // Only the resolved write may show the "Copied" checkmark; a rejected
-    // write leaves the row untouched instead of claiming success.
-    try { await navigator.clipboard.writeText(text); } catch (_) { return; }
+    setClipboardError(false);
+    if (typeof navigator === 'undefined' || typeof navigator.clipboard?.writeText !== 'function') {
+      showClipboardError();
+      return;
+    }
+    // Only the resolved write may show the "Copied" checkmark; unavailable or
+    // rejected clipboard writes show an honest error instead of claiming success.
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch (_) {
+      if (requestId !== copyRequestIdRef.current) return;
+      showClipboardError();
+      return;
+    }
+    if (requestId !== copyRequestIdRef.current) return;
     if (copiedTimeoutRef.current) clearTimeout(copiedTimeoutRef.current);
     setCopiedId(phrase.id);
     triggerHaptic(25);
@@ -254,6 +282,13 @@ export default function OfflinePhraseBookModal({ isOpen, onClose }: OfflinePhras
             <X className="w-5 h-5" />
           </button>
         </div>
+
+        {clipboardError && (
+          <div role="alert" className="mx-4 mt-2 flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-200 text-[11px]">
+            <span>Clipboard is unavailable or the copy was blocked. Nothing was copied.</span>
+            <button onClick={() => setClipboardError(false)} className="shrink-0 font-bold underline cursor-pointer">Dismiss</button>
+          </div>
+        )}
 
         {ttsError && (
           <div role="alert" className="mx-4 mt-2 flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-200 text-[11px]">
