@@ -84,11 +84,14 @@ export default function QRCodeStudioModal({
   const [cryptoAddress, setCryptoAddress] = useState('0x71C...49e3B');
 
   // Compute Raw String Payload
-  // vCard 3.0 escapes backslash, comma and semicolon; the Wi-Fi config
-  // format escapes backslash, semicolon, colon and double quote. Unescaped
-  // values (a name typed as "Lim, Jason", an SSID containing ":") shift
-  // every field boundary after them when scanned.
-  const escapeVCardValue = (v: string) => v.replace(/([\\;,])/g, '\\$1');
+  // vCard 3.0 escapes backslash, comma, semicolon and newlines; the Wi-Fi
+  // config format escapes backslash, semicolon, colon and double quote.
+  // Unescaped values can shift field boundaries or inject extra properties.
+  const escapeVCardValue = (v: string) =>
+    v
+      .replace(/\\/g, '\\\\')
+      .replace(/([;,])/g, '\\$1')
+      .replace(/\r\n|\r|\n/g, '\\n');
   const escapeWifiValue = (v: string) => v.replace(/([\\;:"])/g, '\\$1');
 
   const payloadString = useMemo(() => {
