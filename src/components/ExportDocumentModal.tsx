@@ -25,6 +25,15 @@ interface ExportDocumentModalProps {
 
 type ExportFormat = 'md' | 'txt' | 'html' | 'json';
 
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 export default function ExportDocumentModal({
   isOpen,
   onClose,
@@ -112,11 +121,7 @@ export default function ExportDocumentModal({
         }
 
         // Basic escape and formatting
-        const safeContent = content
-          .replace(/&/g, '&amp;')
-          .replace(/</g, '&lt;')
-          .replace(/>/g, '&gt;')
-          .replace(/\n/g, '<br/>');
+        const safeContent = escapeHtml(content).replace(/\n/g, '<br/>');
 
         bodyHtml += `
         <div class="message ${isUser ? 'user' : 'assistant'}">
@@ -133,7 +138,7 @@ export default function ExportDocumentModal({
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>${title} - Hermes Export</title>
+  <title>${escapeHtml(title)} - Hermes Export</title>
   <style>
     body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #09090b; color: #f4f4f5; margin: 0; padding: 20px; line-height: 1.6; }
     .container { max-width: 760px; margin: 0 auto; }
@@ -151,8 +156,8 @@ export default function ExportDocumentModal({
 <body>
   <div class="container">
     <header>
-      <h1>🤖 ${title}</h1>
-      <div class="meta">Exported locally on Android via ${modelName} • ${timestampStr}</div>
+      <h1>🤖 ${escapeHtml(title)}</h1>
+      <div class="meta">Exported locally on Android via ${escapeHtml(modelName)} • ${timestampStr}</div>
     </header>
     ${bodyHtml}
   </div>
