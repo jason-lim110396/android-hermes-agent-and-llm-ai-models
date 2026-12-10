@@ -194,20 +194,24 @@ export default function ClipboardVaultModal({
     }
   }, []);
 
-  // Read live clipboard on open
+  // Read live clipboard on open. A read that finishes after close/reopen
+  // belongs to an older clipboard snapshot and must not reinsert stale content.
   useEffect(() => {
     if (!isOpen) return;
+    let active = true;
     if (
       typeof navigator !== 'undefined' &&
       navigator.clipboard &&
-      'readText' in navigator.clipboard
+      typeof navigator.clipboard.readText === 'function'
     ) {
-      navigator.clipboard
-        .readText()
-        .then((text) => {
+      const readClipboard = async () => {
+        try {
+          const text = await navigator.clipboard.readText();
+          if (!active) return;
           const trimmed = text?.trim();
           if (trimmed && trimmed.length > 0 && trimmed.length < 4000) {
             setEntries((prev) => {
+              if (!active) return prev;
               if (prev.some((e) => e.text === trimmed)) return prev;
               const newEntry: ClipEntry = {
                 id: 'clip-live-' + Date.now(),
@@ -226,9 +230,13 @@ export default function ClipboardVaultModal({
               return updated;
             });
           }
-        })
-        .catch(() => {});
+        } catch (_) {}
+      };
+      void readClipboard();
     }
+    return () => {
+      active = false;
+    };
   }, [isOpen]);
 
   const handleAdd = () => {
