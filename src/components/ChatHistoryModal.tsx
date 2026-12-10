@@ -63,7 +63,9 @@ export default function ChatHistoryModal({ isOpen, onClose }: ChatHistoryModalPr
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    // Revoking immediately can cancel downloads before WebView starts reading
+    // the blob. The temporary link can go now; release the URL shortly after.
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const stamp = () => {
