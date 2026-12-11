@@ -88,10 +88,15 @@ function handleNativeUtteranceDone(data: { utteranceId?: string }) {
 function bindNativeTtsEvents(tts: HermesTTSPlugin) {
   if (nativeEventsBound || typeof tts.addListener !== 'function') return;
   nativeEventsBound = true;
-  try {
-    tts.addListener('ttsEnd', handleNativeUtteranceDone);
-    tts.addListener('ttsError', handleNativeUtteranceDone);
-  } catch (_) {}
+  const addSafeListener = (event: 'ttsEnd' | 'ttsError') => {
+    try {
+      // Capacitor registration is async in native WebViews. A rejected
+      // registration must not escape as an unhandled promise rejection.
+      void Promise.resolve(tts.addListener?.(event, handleNativeUtteranceDone)).catch(() => {});
+    } catch (_) {}
+  };
+  addSafeListener('ttsEnd');
+  addSafeListener('ttsError');
 }
 
 let hermesTTSInstance: HermesTTSPlugin | null = null;
@@ -339,7 +344,13 @@ export function speakGuarded(
 
     const prevError = utterance.onerror;
     utterance.onerror = (event) => {
-      playWebAudioSpeechChime(textToSpeak);
+      // Browsers can emit `canceled` / `interrupted` for an utterance that
+      // cancelSpeech (or a newer utterance) just displaced. Stale errors must
+      // not restart audio or reset a newer session; still forward callbacks.
+      const isCancellation = event.error === 'canceled' || event.error === 'interrupted';
+      if (my === sessionId && !isCancellation) {
+        playWebAudioSpeechChime(textToSpeak);
+      }
       finishIfCurrent();
       try {
         prevError?.call(utterance, event);
