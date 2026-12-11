@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
   X,
   QrCode,
@@ -57,6 +57,15 @@ export default function QRCodeStudioModal({
   const [roundedDots, setRoundedDots] = useState(false);
   const [copied, setCopied] = useState(false);
   const [inserted, setInserted] = useState(false);
+  const copiedTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const insertedTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => () => {
+    if (copiedTimeoutRef.current) clearTimeout(copiedTimeoutRef.current);
+    if (insertedTimeoutRef.current) clearTimeout(insertedTimeoutRef.current);
+    copiedTimeoutRef.current = null;
+    insertedTimeoutRef.current = null;
+  }, []);
 
   // Form Fields
   // Wi-Fi
@@ -156,15 +165,23 @@ export default function QRCodeStudioModal({
   const qrError = qr.error;
 
   // Copy SVG or payload to clipboard
-  const handleCopyPayload = () => {
+  const handleCopyPayload = async () => {
     // Only report "Copied" when the clipboard write actually resolved.
-    navigator.clipboard
-      .writeText(payloadString)
-      .then(() => {
-        setCopied(true);
-        setTimeout(() => setCopied(false), 2000);
-      })
-      .catch(() => setCopied(false));
+    if (typeof navigator === 'undefined' || !navigator.clipboard) {
+      setCopied(false);
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(payloadString);
+      if (copiedTimeoutRef.current) clearTimeout(copiedTimeoutRef.current);
+      setCopied(true);
+      copiedTimeoutRef.current = setTimeout(() => {
+        setCopied(false);
+        copiedTimeoutRef.current = null;
+      }, 2000);
+    } catch (_) {
+      setCopied(false);
+    }
   };
 
   // Download SVG
@@ -188,8 +205,12 @@ export default function QRCodeStudioModal({
     onInsertIntoChat(
       `📱 **Hermes QR Code Payload (${mode.toUpperCase()})**:\n\`\`\`text\n${payloadString}\n\`\`\``
     );
+    if (insertedTimeoutRef.current) clearTimeout(insertedTimeoutRef.current);
     setInserted(true);
-    setTimeout(() => setInserted(false), 2000);
+    insertedTimeoutRef.current = setTimeout(() => {
+      setInserted(false);
+      insertedTimeoutRef.current = null;
+    }, 2000);
   };
 
   if (!isOpen) return null;
