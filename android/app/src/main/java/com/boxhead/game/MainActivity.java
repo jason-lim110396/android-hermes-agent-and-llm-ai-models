@@ -1,7 +1,9 @@
 package com.boxhead.game;
 
 import android.content.Intent;
+import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -10,14 +12,26 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
+import android.webkit.RenderProcessGoneDetail;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
+import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import com.getcapacitor.BridgeActivity;
 
+import androidx.webkit.WebViewCompat;
+import androidx.webkit.WebViewFeature;
+
 import java.lang.ref.WeakReference;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
 
 public class MainActivity extends BridgeActivity {
 
@@ -76,6 +90,7 @@ public class MainActivity extends BridgeActivity {
         installBootScreen();
         WebView webView = getBridge() == null ? null : getBridge().getWebView();
         if (webView != null) {
+            installIsolationHeaders(webView);
             webView.setBackgroundColor(Color.parseColor("#09090B"));
             // The renderer can paint without the screen being updated (the
             // old build showed white until a rotation). Dismiss on the
@@ -97,6 +112,192 @@ public class MainActivity extends BridgeActivity {
             });
         }
         mainHandler.postDelayed(bootTimeout, BOOT_SCREEN_TIMEOUT_MS);
+        installCpuIsolationProbe();
+    }
+
+    /**
+     * Serves the bundled app with COOP/COEP response headers so the loaded
+     * page becomes cross-origin isolated. Only then does the browser expose
+     * SharedArrayBuffer, which wllama needs before it may start WASM worker
+     * threads; without it llama.cpp silently runs single-threaded, which is
+     * the dominant reason CPU inference felt slow. Only responses the
+     * Capacitor bridge answers locally (https://localhost) are decorated, and
+     * every other WebViewClient callback is delegated, so links, error pages
+     * and plugin behaviour stay exactly as they were.
+     */
+    private void installIsolationHeaders(WebView webView) {
+        // WebViewClient#getWebViewClient exists only on API 26+; older devices
+        // keep the previous single-thread behaviour rather than crash.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
+        final WebViewClient original;
+        try {
+            original = webView.getWebViewClient();
+        } catch (RuntimeException e) {
+            Log.i("HermesPerf", "isolation headers skipped: " + e.getMessage());
+            return;
+        }
+        if (original == null || original instanceof IsolationWebViewClient) return;
+        // Allowlist first: the start page request can arrive while onCreate is
+        // still running, so the origin must be allowlisted before the first
+        // response is decorated or that document only gets "logical" isolation.
+        allowCrossOriginIsolation(webView);
+        webView.setWebViewClient(new IsolationWebViewClient(original));
+        Log.i("HermesPerf", "COOP/COEP isolation headers installed");
+    }
+
+    /**
+     * WebView grants only "logical" cross-origin isolation from COOP/COEP
+     * headers, which leaves SharedArrayBuffer undefined. androidx.webkit 1.18
+     * (WebView 153+) can grant concrete isolation to an allowlisted origin
+     * when the page also sends Document-Isolation-Policy, which is what
+     * actually unlocks wllama's WASM worker threads. Older devices or WebView
+     * versions report the feature as unsupported and keep today's
+     * single-threaded behaviour. The androidx.webkit library itself declares
+     * minSdk 24, so the manifest overrides it for API 22-23 and this method
+     * returns before touching any of those classes.
+     */
+    private void allowCrossOriginIsolation(WebView webView) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return;
+        try {
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.CROSS_ORIGIN_ISOLATED_ALLOWLIST)) {
+                WebViewCompat.getProfile(webView).setCrossOriginIsolatedAllowlist(
+                        new HashSet<>(Collections.singletonList("https://localhost")));
+                Log.i("HermesPerf", "cross-origin isolation allowlisted for https://localhost");
+            } else {
+                Log.i("HermesPerf", "cross-origin isolation allowlist unsupported by this WebView");
+            }
+        } catch (Throwable t) {
+            Log.i("HermesPerf", "cross-origin isolation allowlist skipped: " + t);
+        }
+    }
+
+    /**
+     * Wraps Capacitor's own client: adds the isolation headers to locally
+     * served responses and forwards everything else unchanged.
+     */
+    private class IsolationWebViewClient extends WebViewClient {
+        private final WebViewClient original;
+        /** Only ever consider one isolation reload, so a device whose WebView
+         *  ignores the allowlist API cannot reload-loop. */
+        private boolean isolationRecheckDone;
+
+        IsolationWebViewClient(WebViewClient original) {
+            this.original = original;
+        }
+
+        @Override
+        public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+            WebResourceResponse response;
+            try {
+                response = original.shouldInterceptRequest(view, request);
+            } catch (RuntimeException e) {
+                return null;
+            }
+            if (response == null || response.getMimeType() == null) return response;
+            Map<String, String> headers = response.getResponseHeaders();
+            Map<String, String> merged = headers != null ? new HashMap<>(headers) : new HashMap<>();
+            // "credentialless" still qualifies for cross-origin isolation but
+            // keeps no-cors third-party assets (the Vision studio's Unsplash
+            // sample photos) loading instead of blocking them.
+            merged.put("Cross-Origin-Opener-Policy", "same-origin");
+            merged.put("Cross-Origin-Embedder-Policy", "credentialless");
+            // Per-document isolation: this is the header WebView 153+ honours
+            // together with the allowlist call above; COOP/COEP alone only ever
+            // yields "logical" isolation here (crossOriginIsolated stays false).
+            merged.put("Document-Isolation-Policy", "isolate-and-credentialless");
+            try {
+                response.setResponseHeaders(merged);
+            } catch (RuntimeException e) {
+                // Never trade a working response for a decorated one.
+                return response;
+            }
+            if (response.getMimeType().startsWith("text/html")) {
+                Log.i("HermesPerf", "document headers: " + merged);
+            }
+            return response;
+        }
+
+        @Override
+        public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+            return original.shouldOverrideUrlLoading(view, request);
+        }
+
+        @Deprecated
+        @Override
+        public boolean shouldOverrideUrlLoading(WebView view, String url) {
+            return original.shouldOverrideUrlLoading(view, url);
+        }
+
+        @Override
+        public void onPageStarted(WebView view, String url, Bitmap favicon) {
+            original.onPageStarted(view, url, favicon);
+        }
+
+        @Override
+        public void onPageFinished(WebView view, String url) {
+            original.onPageFinished(view, url);
+            recheckIsolation(view);
+        }
+
+        /**
+         * Capacitor starts the first document load while the activity is still
+         * inside super.onCreate, so that response slips past this wrapper and
+         * arrives without the isolation headers. Once the first load settles,
+         * ask the page whether it actually got isolated and reload exactly
+         * once if it did not - the reload is served through this wrapper, so
+         * the document finally carries Document-Isolation-Policy and the page
+         * gains SharedArrayBuffer. The flag makes this one-shot: a WebView
+         * that ignores the allowlist API simply keeps today's behaviour.
+         */
+        private void recheckIsolation(WebView view) {
+            if (isolationRecheckDone) return;
+            isolationRecheckDone = true;
+            try {
+                view.evaluateJavascript("String(window.crossOriginIsolated)", value -> {
+                    if (!"true".equals(value)) {
+                        Log.i("HermesPerf", "first load not isolated, reloading with headers");
+                        view.post(view::reload);
+                    }
+                });
+            } catch (RuntimeException e) {
+                Log.i("HermesPerf", "isolation recheck skipped: " + e.getMessage());
+            }
+        }
+
+        @Override
+        public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+            original.onReceivedError(view, request, error);
+        }
+
+        @Override
+        public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse errorResponse) {
+            original.onReceivedHttpError(view, request, errorResponse);
+        }
+
+        @Override
+        public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+            return original.onRenderProcessGone(view, detail);
+        }
+    }
+
+    /**
+     * One-shot capability probe logged ~4s after boot: whether the loaded page
+     * is cross-origin isolated decides if wllama may spawn WASM worker threads.
+     * Without SharedArrayBuffer the CPU inference engine silently runs on a
+     * single thread (several times slower), so this line tells a gate which
+     * mode the device actually got.
+     */
+    private void installCpuIsolationProbe() {
+        mainHandler.postDelayed(() -> {
+            if (isFinishing() || isDestroyed()) return;
+            WebView webView = getBridge() == null ? null : getBridge().getWebView();
+            if (webView == null) return;
+            webView.evaluateJavascript(
+                    "JSON.stringify({iso:crossOriginIsolated,"
+                            + "sab:typeof SharedArrayBuffer,"
+                            + "hc:navigator.hardwareConcurrency})",
+                    value -> Log.i("HermesPerf", "cpu isolation probe: " + value));
+        }, 4000L);
     }
 
     private void installBootScreen() {
