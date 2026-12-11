@@ -52,16 +52,22 @@ export async function copyToClipboardSafe(
         const raw = window.localStorage.getItem('hermes_clipboard_vault');
         const parsed: unknown = raw ? JSON.parse(raw) : [];
         const existing = Array.isArray(parsed) ? parsed.filter(isSavedClipboardEntry) : [];
+        const savedText = text.slice(0, 1000);
         const newEntry = {
           id: `clip-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-          text: text.slice(0, 1000),
+          text: savedText,
           type: text.includes('```') ? 'code' : 'text',
           createdAt: new Date().toISOString(),
           pinned: false,
           charCount: text.length,
           model: options.modelName,
         };
-        const filtered = [newEntry, ...existing.filter((e) => e.text !== text)].slice(0, 50);
+        const filtered = [
+          newEntry,
+          // Entries saved by this helper keep only the first 1000 chars. Compare
+          // against both shapes so repeated long copies do not accumulate duplicates.
+          ...existing.filter((e) => e.text !== text && e.text !== savedText),
+        ].slice(0, 50);
         window.localStorage.setItem('hermes_clipboard_vault', JSON.stringify(filtered));
       } catch (_) {}
     }
