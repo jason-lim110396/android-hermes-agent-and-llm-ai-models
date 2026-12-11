@@ -318,8 +318,14 @@ export default function MarkdownNotepadModal({
     const a = document.createElement('a');
     a.href = url;
     a.download = `${activeNote.title.replace(/[^a-z0-9]/gi, '_').toLowerCase() || 'note'}.md`;
-    a.click();
-    URL.revokeObjectURL(url);
+    try {
+      document.body.appendChild(a);
+      a.click();
+    } finally {
+      a.remove();
+      // Give the WebView a moment to start reading the blob before releasing it.
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
   };
 
   const handleInsertChat = () => {
