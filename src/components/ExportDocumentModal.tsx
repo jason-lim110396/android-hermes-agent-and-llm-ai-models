@@ -221,10 +221,15 @@ export default function ExportDocumentModal({
     const a = document.createElement('a');
     a.href = url;
     a.download = `${title.replace(/[^a-zA-Z0-9_-]/g, '_')}_${Date.now()}.${extension}`;
-    document.body.appendChild(a);
-    a.click();
-    if (typeof document !== 'undefined') document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    try {
+      document.body.appendChild(a);
+      a.click();
+    } finally {
+      a.remove();
+      // Revoking immediately can cancel downloads before WebView starts reading
+      // the blob. The temporary link can go now; release the URL shortly after.
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
     triggerHaptic(30);
   };
 
