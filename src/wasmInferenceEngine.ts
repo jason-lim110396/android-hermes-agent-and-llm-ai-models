@@ -234,10 +234,27 @@ async function getOrInitWllamaEngine(
 
     const wasmUrl = getWllamaWasmUrl();
 
-    // Dynamically optimize threads for phone CPU cores (cap at 4 for battery/thermal stability)
+    // Dynamically size the CPU thread pool for the device. The old hard cap of
+    // 4 left 8-core phones with idle cores during prompt prefill (the slowest
+    // part of a reply); 75% of the cores, capped at 6, keeps two cores free
+    // for the UI/renderer so chat scrolling does not fight inference.
     const mobileThreads = typeof navigator !== 'undefined' && navigator.hardwareConcurrency
-      ? Math.max(2, Math.min(4, Math.floor(navigator.hardwareConcurrency * 0.75)))
+      ? Math.max(2, Math.min(6, Math.floor(navigator.hardwareConcurrency * 0.75)))
       : 2;
+
+    // Honest capability line for logs: wllama can only start WASM worker
+    // threads when the page is cross-origin isolated (SharedArrayBuffer is
+    // hidden otherwise) and then silently runs on a single thread. This says
+    // which mode the session actually got instead of assuming multi-thread.
+    try {
+      console.log(
+        `[Hermes CPU] ${spec.name}: threads requested=${mobileThreads}, ` +
+        `crossOriginIsolated=${typeof window !== 'undefined' ? window.crossOriginIsolated : 'n/a'}, ` +
+        `SharedArrayBuffer=${typeof SharedArrayBuffer}`
+      );
+    } catch (_) {}
+
+    const nCtx = Math.min(spec.contextWindow || 2048, 2048);
 
     if (onProgress) onProgress({ progress: 0.1, timeElapsed: 0, text: `Initializing CPU runtime for ${spec.name}...` });
 
@@ -269,9 +286,19 @@ async function getOrInitWllamaEngine(
     await wllama.loadModelFromUrl(
       { url: spec.ggufUrl },
       {
-        n_ctx: Math.min(spec.contextWindow || 2048, 2048),
+        n_ctx: nCtx,
+        // Prompt prefill runs in batches; a full-width batch (up to the whole
+        // context) processes a long prompt in fewer passes than the engine's
+        // smaller default, which is where most of the waiting happens.
+        n_batch: nCtx,
         n_threads: mobileThreads,
         n_gpu_layers: 0, // pure CPU
+        // q8_0 KV cache: roughly half the memory traffic of the f16 default
+        // during attention, with no meaningful quality cost. Bigger context in
+        // less RAM, and decode (token-by-token speed) is bandwidth-bound on
+        // CPU, so this is the cheapest real speedup available here.
+        cache_type_k: 'q8_0',
+        cache_type_v: 'q8_0',
         useCache: true,
         progressCallback: ({ loaded, total }: { loaded: number; total: number }) => {
           if (onProgress && total > 0) {
