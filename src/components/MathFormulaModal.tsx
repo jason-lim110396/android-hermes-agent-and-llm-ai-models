@@ -110,6 +110,7 @@ export default function MathFormulaModal({
   );
   const [selectedPresetIndex, setSelectedPresetIndex] = useState<number>(0);
   const [isCopied, setIsCopied] = useState<boolean>(false);
+  const [clipboardError, setClipboardError] = useState<boolean>(false);
   const [, setIsSolving] = useState<boolean>(false);
   const isCopiedTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -146,21 +147,28 @@ export default function MathFormulaModal({
     triggerHaptic(10);
   };
 
-  const handleCopyLatex = () => {
+  const handleCopyLatex = async () => {
+    setClipboardError(false);
     // Only report "Copied" when the WebView clipboard write actually
     // resolved; Android WebViews reject async clipboard on focus races.
-    navigator.clipboard
-      .writeText(latexInput)
-      .then(() => {
-        if (isCopiedTimeoutRef.current) clearTimeout(isCopiedTimeoutRef.current);
-        setIsCopied(true);
-        triggerHaptic(25);
-        isCopiedTimeoutRef.current = setTimeout(() => {
-          setIsCopied(false);
-          isCopiedTimeoutRef.current = null;
-        }, 2000);
-      })
-      .catch(() => setIsCopied(false));
+    if (typeof navigator === 'undefined' || typeof navigator.clipboard?.writeText !== 'function') {
+      setClipboardError(true);
+      triggerHaptic([30, 30]);
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(latexInput);
+      if (isCopiedTimeoutRef.current) clearTimeout(isCopiedTimeoutRef.current);
+      setIsCopied(true);
+      triggerHaptic(25);
+      isCopiedTimeoutRef.current = setTimeout(() => {
+        setIsCopied(false);
+        isCopiedTimeoutRef.current = null;
+      }, 2000);
+    } catch (_) {
+      setClipboardError(true);
+      triggerHaptic([30, 30]);
+    }
   };
 
   const handleExportTex = () => {
@@ -353,6 +361,12 @@ export default function MathFormulaModal({
               {isCopied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
               <span>{isCopied ? 'Copied LaTeX!' : 'Copy LaTeX'}</span>
             </button>
+            {clipboardError && (
+              <div role="alert" className="mt-2 flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-200 text-[10px]">
+                <span>Clipboard is unavailable or the copy was blocked. Nothing was copied.</span>
+                <button onClick={() => setClipboardError(false)} className="shrink-0 font-bold underline cursor-pointer">Dismiss</button>
+              </div>
+            )}
 
             <button
               onClick={handleExportTex}

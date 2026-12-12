@@ -274,6 +274,7 @@ export default function VisionStudio() {
   const [analysisResult, setAnalysisResult] = useState<string | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [clipboardError, setClipboardError] = useState<boolean>(false);
   // Set only when the last analysis needed a model and could not run, so the
   // card can offer the real ways out instead of a fake answer.
   const [visionFailure, setVisionFailure] = useState<string | null>(null);
@@ -1124,15 +1125,24 @@ export default function VisionStudio() {
                     </span>
                   </span>
                   <button
-                    onClick={() => {
-                      // Only the resolved write may claim "Copied".
-                      navigator.clipboard
-                        .writeText(analysisResult)
-                        .then(() => {
-                          setCopied(true);
-                          setTimeout(() => setCopied(false), 2000);
-                        })
-                        .catch(() => setCopied(false));
+                    onClick={async () => {
+                      setClipboardError(false);
+                      // Only the resolved write may claim "Copied". A rejected
+                      // Android WebView clipboard write shows an honest error
+                      // instead of silently claiming success.
+                      if (typeof navigator === 'undefined' || typeof navigator.clipboard?.writeText !== 'function') {
+                        setClipboardError(true);
+                        triggerHaptic([30, 30]);
+                        return;
+                      }
+                      try {
+                        await navigator.clipboard.writeText(analysisResult);
+                        setCopied(true);
+                        setTimeout(() => setCopied(false), 2000);
+                      } catch (_) {
+                        setClipboardError(true);
+                        triggerHaptic([30, 30]);
+                      }
                     }}
                     className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-bold transition-all cursor-pointer"
                   >
@@ -1140,6 +1150,12 @@ export default function VisionStudio() {
                     <span>{copied ? 'Copied' : 'Copy Result'}</span>
                   </button>
                 </div>
+                {clipboardError && (
+                  <div role="alert" className="mx-4 mt-2 flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-200 text-[11px]">
+                    <span>Clipboard is unavailable or the copy was blocked. Nothing was copied.</span>
+                    <button onClick={() => setClipboardError(false)} className="shrink-0 font-bold underline cursor-pointer">Dismiss</button>
+                  </div>
+                )}
 
                 <div className="p-3 bg-zinc-950/70 rounded-xl border border-zinc-800/80 text-xs font-mono text-zinc-300 leading-relaxed whitespace-pre-wrap select-text">
                   {analysisResult}
