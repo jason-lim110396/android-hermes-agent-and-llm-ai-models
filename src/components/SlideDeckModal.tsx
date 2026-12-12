@@ -36,6 +36,7 @@ export default function SlideDeckModal({
   const [theme, setTheme] = useState<'dark' | 'light' | 'amoled'>('dark');
   const [isPlayingAuto, setIsPlayingAuto] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [clipboardError, setClipboardError] = useState<boolean>(false);
   const copiedTimeoutRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Parse markdown content into distinct slides
@@ -184,20 +185,27 @@ export default function SlideDeckModal({
     triggerHaptic(40);
   };
 
-  const handleCopyMarkdown = () => {
+  const handleCopyMarkdown = async () => {
+    setClipboardError(false);
     // Only report "Copied" when the clipboard write actually resolved.
-    navigator.clipboard
-      .writeText(initialContent)
-      .then(() => {
-        if (copiedTimeoutRef.current) clearTimeout(copiedTimeoutRef.current);
-        setCopied(true);
-        copiedTimeoutRef.current = setTimeout(() => {
-          setCopied(false);
-          copiedTimeoutRef.current = null;
-        }, 2000);
-        triggerHaptic(25);
-      })
-      .catch(() => setCopied(false));
+    if (typeof navigator === 'undefined' || typeof navigator.clipboard?.writeText !== 'function') {
+      setClipboardError(true);
+      triggerHaptic([30, 30]);
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(initialContent);
+      if (copiedTimeoutRef.current) clearTimeout(copiedTimeoutRef.current);
+      setCopied(true);
+      copiedTimeoutRef.current = setTimeout(() => {
+        setCopied(false);
+        copiedTimeoutRef.current = null;
+      }, 2000);
+      triggerHaptic(25);
+    } catch (_) {
+      setClipboardError(true);
+      triggerHaptic([30, 30]);
+    }
   };
 
   return (
@@ -382,6 +390,12 @@ export default function SlideDeckModal({
             {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5 text-zinc-400" />}
             <span>{copied ? 'Copied' : 'Copy'}</span>
           </button>
+          {clipboardError && (
+            <div role="alert" className="mt-2 flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-200 text-[10px]">
+              <span>Clipboard is unavailable or the copy was blocked. Nothing was copied.</span>
+              <button onClick={() => setClipboardError(false)} className="shrink-0 font-bold underline cursor-pointer">Dismiss</button>
+            </div>
+          )}
         </div>
       </div>
     </div>

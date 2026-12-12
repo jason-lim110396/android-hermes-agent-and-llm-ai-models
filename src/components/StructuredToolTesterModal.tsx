@@ -51,6 +51,7 @@ export default function StructuredToolTesterModal({ isOpen, onClose }: Structure
   const [execDuration, setExecDuration] = useState<number | null>(null);
   const [isExecuting, setIsExecuting] = useState(false);
   const [copiedSchema, setCopiedSchema] = useState(false);
+  const [clipboardError, setClipboardError] = useState<boolean>(false);
   const [schemaFormat, setSchemaFormat] = useState<'json' | 'pydantic' | 'zod'>('json');
 
   if (!isOpen) return null;
@@ -143,15 +144,22 @@ export default function StructuredToolTesterModal({ isOpen, onClose }: Structure
 
   const displayCode = schemaFormat === 'json' ? schemaString : schemaFormat === 'pydantic' ? currentPydantic : currentZod;
 
-  const handleCopySchema = () => {
+  const handleCopySchema = async () => {
+    setClipboardError(false);
     // Only report "Copied" when the clipboard write actually resolved.
-    navigator.clipboard
-      .writeText(displayCode)
-      .then(() => {
-        setCopiedSchema(true);
-        setTimeout(() => setCopiedSchema(false), 2000);
-      })
-      .catch(() => setCopiedSchema(false));
+    if (typeof navigator === 'undefined' || typeof navigator.clipboard?.writeText !== 'function') {
+      setClipboardError(true);
+      triggerHaptic([30, 30]);
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(displayCode);
+      setCopiedSchema(true);
+      setTimeout(() => setCopiedSchema(false), 2000);
+    } catch (_) {
+      setClipboardError(true);
+      triggerHaptic([30, 30]);
+    }
   };
 
   const handleDownloadSchema = () => {
@@ -375,6 +383,12 @@ export default function StructuredToolTesterModal({ isOpen, onClose }: Structure
                   {copiedSchema ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
                   <span>{copiedSchema ? 'Copied' : 'Copy'}</span>
                 </button>
+                {clipboardError && (
+                  <div role="alert" className="mt-2 flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-200 text-[10px]">
+                    <span>Clipboard is unavailable or the copy was blocked. Nothing was copied.</span>
+                    <button onClick={() => setClipboardError(false)} className="shrink-0 font-bold underline cursor-pointer">Dismiss</button>
+                  </div>
+                )}
               </div>
             </div>
 

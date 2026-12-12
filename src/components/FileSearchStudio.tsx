@@ -220,6 +220,8 @@ export default function FileSearchStudio() {
   const [selectedType, setSelectedType] = useState<string>('all');
   const [sortBy, setSortBy] = useState<'relevance' | 'date' | 'size'>('relevance');
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [copyPathError, setCopyPathError] = useState<boolean>(false);
+  const [copyVectorError, setCopyVectorError] = useState<boolean>(false);
 
   // Knowledge Base State
   // Persisted: ingested notes used to live only in component state, so
@@ -340,15 +342,23 @@ export default function FileSearchStudio() {
       return (b.similarityScore || 0) - (a.similarityScore || 0);
     }), [query, selectedType, sortBy]);
 
-  const handleCopyPath = (file: IndexedFile) => {
-    // Only the resolved write may claim "Copied".
-    navigator.clipboard
-      .writeText(file.path)
-      .then(() => {
-        setCopiedId(file.id);
-        setTimeout(() => setCopiedId(null), 2000);
-      })
-      .catch(() => setCopiedId(null));
+  const handleCopyPath = async (file: IndexedFile) => {
+    setCopyPathError(false);
+    // Only the resolved write may claim "Copied". A rejected Android WebView
+    // clipboard write reports an honest error instead of silently claiming success.
+    if (typeof navigator === 'undefined' || typeof navigator.clipboard?.writeText !== 'function') {
+      setCopyPathError(true);
+      triggerHaptic([30, 30]);
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(file.path);
+      setCopiedId(file.id);
+      setTimeout(() => setCopiedId(null), 2000);
+    } catch (_) {
+      setCopyPathError(true);
+      triggerHaptic([30, 30]);
+    }
   };
 
   const handleSendToHermes = (file: IndexedFile) => {
@@ -644,6 +654,12 @@ export default function FileSearchStudio() {
                       {copiedId === file.id ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
                       <span>{copiedId === file.id ? 'Copied' : 'Copy Path'}</span>
                     </button>
+                    {copyPathError && (
+                      <div role="alert" className="mt-2 flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-200 text-[10px]">
+                        <span>Clipboard is unavailable or the copy was blocked. Nothing was copied.</span>
+                        <button onClick={() => setCopyPathError(false)} className="shrink-0 font-bold underline cursor-pointer">Dismiss</button>
+                      </div>
+                    )}
 
                     <button
                       onClick={() => handleSendToHermes(file)}
@@ -1092,22 +1108,36 @@ export default function FileSearchStudio() {
                   {/* Action Buttons */}
                   <div className="grid grid-cols-2 gap-2 pt-1">
                     <button
-                      onClick={() => {
-                        // Only the resolved write may claim "Copied".
-                        navigator.clipboard
-                          .writeText(JSON.stringify(DISPLAYED_VECTOR_SLICE))
-                          .then(() => {
-                            setIsCopiedVector(true);
-                            triggerHaptic(20);
-                            setTimeout(() => setIsCopiedVector(false), 2000);
-                          })
-                          .catch(() => setIsCopiedVector(false));
+                      onClick={async () => {
+                        setCopyVectorError(false);
+                        // Only the resolved write may claim "Copied". A rejected
+                        // Android WebView clipboard write reports an honest error instead of silently claiming success.
+                        if (typeof navigator === 'undefined' || typeof navigator.clipboard?.writeText !== 'function') {
+                          setCopyVectorError(true);
+                          triggerHaptic([30, 30]);
+                          return;
+                        }
+                        try {
+                          await navigator.clipboard.writeText(JSON.stringify(DISPLAYED_VECTOR_SLICE));
+                          setIsCopiedVector(true);
+                          triggerHaptic(20);
+                          setTimeout(() => setIsCopiedVector(false), 2000);
+                        } catch (_) {
+                          setCopyVectorError(true);
+                          triggerHaptic([30, 30]);
+                        }
                       }}
                       className="py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer border border-zinc-700 transition-all"
                     >
                       {isCopiedVector ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
                       <span>{isCopiedVector ? 'Copied Vector Slice!' : 'Copy Vector Data'}</span>
                     </button>
+                    {copyVectorError && (
+                      <div role="alert" className="mt-2 flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-200 text-[10px]">
+                        <span>Clipboard is unavailable or the copy was blocked. Nothing was copied.</span>
+                        <button onClick={() => setCopyVectorError(false)} className="shrink-0 font-bold underline cursor-pointer">Dismiss</button>
+                      </div>
+                    )}
 
                     <button
                       onClick={() => {

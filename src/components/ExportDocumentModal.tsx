@@ -47,6 +47,7 @@ export default function ExportDocumentModal({
   const [includeAgentSteps, setIncludeAgentSteps] = useState(true);
   const [includeTimestamps, setIncludeTimestamps] = useState(true);
   const [copied, setCopied] = useState(false);
+  const [clipboardError, setClipboardError] = useState<boolean>(false);
   const [shared, setShared] = useState(false);
 
   if (!isOpen || !session) return null;
@@ -277,16 +278,23 @@ export default function ExportDocumentModal({
     handleCopy();
   };
 
-  const handleCopy = () => {
+  const handleCopy = async () => {
+    setClipboardError(false);
     // Only report "Copied" when the clipboard write actually resolved.
-    navigator.clipboard
-      .writeText(content)
-      .then(() => {
-        setCopied(true);
-        setTimeout(() => setCopied(false), 2000);
-        triggerHaptic(20);
-      })
-      .catch(() => setCopied(false));
+    if (typeof navigator === 'undefined' || typeof navigator.clipboard?.writeText !== 'function') {
+      setClipboardError(true);
+      triggerHaptic([30, 30]);
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(content);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+      triggerHaptic(20);
+    } catch (_) {
+      setClipboardError(true);
+      triggerHaptic([30, 30]);
+    }
   };
 
   return (
@@ -418,6 +426,12 @@ export default function ExportDocumentModal({
             {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
             <span>{copied ? 'Copied' : 'Copy'}</span>
           </button>
+          {clipboardError && (
+            <div role="alert" className="mt-2 flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-200 text-[10px]">
+              <span>Clipboard is unavailable or the copy was blocked. Nothing was copied.</span>
+              <button onClick={() => setClipboardError(false)} className="shrink-0 font-bold underline cursor-pointer">Dismiss</button>
+            </div>
+          )}
         </div>
       </div>
     </div>

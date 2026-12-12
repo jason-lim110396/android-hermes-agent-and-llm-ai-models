@@ -44,6 +44,7 @@ export default function TableSpreadsheetModal({
   const [headers, setHeaders] = useState<string[]>([]);
   const [rows, setRows] = useState<string[][]>([]);
   const [copiedType, setCopiedType] = useState<string | null>(null);
+  const [clipboardError, setClipboardError] = useState<boolean>(false);
   const [searchFilter, setSearchFilter] = useState('');
 
   // Parse markdown table string into headers and 2D row array
@@ -153,19 +154,24 @@ export default function TableSpreadsheetModal({
     URL.revokeObjectURL(url);
   };
 
-  const handleCopy = (type: 'csv' | 'markdown') => {
+  const handleCopy = async (type: 'csv' | 'markdown') => {
+    setClipboardError(false);
     const text = type === 'csv' ? toCSVString() : toMarkdownString();
     // Android WebView rejects the async clipboard API on focus races; only
     // report success when the write actually resolved.
-    navigator.clipboard
-      .writeText(text)
-      .then(() => {
-        setCopiedType(type);
-        setTimeout(() => setCopiedType(null), 2000);
-      })
-      .catch(() => {
-        setCopiedType(null);
-      });
+    if (typeof navigator === 'undefined' || typeof navigator.clipboard?.writeText !== 'function') {
+      setClipboardError(true);
+      triggerHaptic([30, 30]);
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedType(type);
+      setTimeout(() => setCopiedType(null), 2000);
+    } catch (_) {
+      setClipboardError(true);
+      triggerHaptic([30, 30]);
+    }
   };
 
   const handleSendToChat = () => {
@@ -233,6 +239,12 @@ export default function TableSpreadsheetModal({
               {copiedType === 'csv' ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
               <span className="hidden sm:inline">{copiedType === 'csv' ? 'Copied' : 'Copy CSV'}</span>
             </button>
+            {clipboardError && (
+              <div role="alert" className="mt-2 flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-200 text-[10px]">
+                <span>Clipboard is unavailable or the copy was blocked. Nothing was copied.</span>
+                <button onClick={() => setClipboardError(false)} className="shrink-0 font-bold underline cursor-pointer">Dismiss</button>
+              </div>
+            )}
 
             <button
               onClick={handleDownloadCSV}
