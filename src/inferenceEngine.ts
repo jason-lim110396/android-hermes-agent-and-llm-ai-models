@@ -11,7 +11,7 @@ import {
 } from './utils/modelFallback';
 import { speakGuarded, createSpeechUtterance } from './utils/speechGuard';
 import { redactSensitiveMessages, type RedactableMessage } from './utils/sensitiveContent';
-import { getThermalYieldDelay } from './utils/thermalGuard';
+import { getThermalTelemetry } from './utils/thermalGuard';
 import { triggerMemoryCleanupHint } from './utils/memoryGuard';
 import {
   isCpuModelCached,
@@ -1440,7 +1440,19 @@ export async function callRealLLMInference({
             // to 40ms to eliminate GPU thermal runaway and prevent Android LMK killing.
             // Also clamp pacing by thermal governor yield delay when SoC heats up.
             const isBackgrounded = typeof document !== 'undefined' && document.visibilityState === 'hidden';
-            const thermalDelay = getThermalYieldDelay();
+            // Performance mode is documented as "maximum token speed without
+            // artificial delay", but the warm-state pacing (15ms per token
+            // once the junction hits 41.5C) was still applied there, which
+            // alone caps output at ~66 tok/s. Skip only that mild step in
+            // Performance mode: the hard throttled state (45C+) and an
+            // explicit "cool" governor keep their delays in every mode.
+            const thermalTelemetry = getThermalTelemetry();
+            const thermalDelay =
+              performanceMode === 'performance' &&
+              thermalTelemetry.state !== 'throttled' &&
+              thermalTelemetry.governorMode !== 'cool'
+                ? 0
+                : thermalTelemetry.yieldDelayMs;
             const effectiveDelay = isBackgrounded
               ? Math.max(pacingDelayMs, 40, thermalDelay)
               : Math.max(pacingDelayMs, thermalDelay);
