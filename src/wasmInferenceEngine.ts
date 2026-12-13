@@ -299,6 +299,13 @@ async function getOrInitWllamaEngine(
         // CPU, so this is the cheapest real speedup available here.
         cache_type_k: 'q8_0',
         cache_type_v: 'q8_0',
+        // Flash attention reads the KV cache with fused kernels instead of
+        // materialising the full attention matrix, which is what makes the
+        // q8_0 KV cache above legal (llama.cpp refuses a quantized V cache
+        // without it). Decode is bandwidth-bound on CPU, so this is a real
+        // per-token win, and if a backend ever lacks the kernel llama.cpp
+        // logs a warning and falls back rather than failing the load.
+        flash_attn: true,
         useCache: true,
         progressCallback: ({ loaded, total }: { loaded: number; total: number }) => {
           if (onProgress && total > 0) {
