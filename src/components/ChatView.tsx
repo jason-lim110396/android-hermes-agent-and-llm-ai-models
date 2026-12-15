@@ -1046,6 +1046,25 @@ export default function ChatView() {
   const lastContentLengthRef = useRef(0);
   const lastKeyboardHeightRef = useRef(0);
 
+  // Mirrors of the two scroll-derived booleans (isAwayFromBottom above,
+  // isScrolledDown declared earlier). Every auto-scroll during streaming fires
+  // a scroll event, and the messages effect re-runs on every flush; routing
+  // all setters through these refs means a value that has not actually flipped
+  // never reaches React. While a stream is running the update queue is busy,
+  // so React's own same-value bailout would still schedule render work.
+  const awayFromBottomRef = useRef(false);
+  const scrolledDownRef = useRef(false);
+  const applyAwayFromBottom = (away: boolean) => {
+    if (away === awayFromBottomRef.current) return;
+    awayFromBottomRef.current = away;
+    setIsAwayFromBottom(away);
+  };
+  const applyScrolledDown = (down: boolean) => {
+    if (down === scrolledDownRef.current) return;
+    scrolledDownRef.current = down;
+    setIsScrolledDown(down);
+  };
+
   // Keyboard-aware composer: when the visual viewport is shorter than the layout
   // viewport by more than ~120px, treat the gap as the soft keyboard height so the
   // composer can pad itself up and stay visible above the keyboard. The gap is
@@ -1269,7 +1288,7 @@ export default function ChatView() {
   React.useEffect(() => {
     const el = messagesContainerRef.current;
     if (!el) return;
-    setIsAwayFromBottom(el.scrollHeight - el.scrollTop - el.clientHeight > 80);
+    applyAwayFromBottom(el.scrollHeight - el.scrollTop - el.clientHeight > 80);
   }, [messages.length, currentSession?.id]);
 
   // Auto-scroll to the newest message, but only when the user is near the bottom:
@@ -1280,7 +1299,7 @@ export default function ChatView() {
   React.useEffect(() => {
     if (prevSessionIdRef.current !== currentSession?.id) {
       prevSessionIdRef.current = currentSession?.id ?? null;
-      setIsAwayFromBottom(false);
+      applyAwayFromBottom(false);
     }
     if (isAwayFromBottom) return;
     const el = messagesContainerRef.current;
@@ -2255,13 +2274,61 @@ export default function ChatView() {
     } catch (_) {}
   }, []);
 
+  // Throttled scroll-position persistence.
+  //
+  // During streaming the auto-scroll fires one scroll event per flush (~11/s
+  // at the 90ms stream flush interval), and each event used to perform a
+  // synchronous sessionStorage write on the main thread - storage the restore
+  // code above only ever reads once per mount. A leading write keeps normal
+  // scrolling instantly restorable, at most one trailing write per interval
+  // keeps the value fresh during continuous scrolling, and the unmount flush
+  // guarantees the final position survives a tab switch.
+  const SCROLL_PERSIST_MIN_INTERVAL_MS = 300;
+  const lastScrollPersistAtRef = useRef(0);
+  const scrollPersistTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingScrollPosRef = useRef<number | null>(null);
+
+  const flushScrollPersist = () => {
+    if (scrollPersistTimerRef.current) {
+      clearTimeout(scrollPersistTimerRef.current);
+      scrollPersistTimerRef.current = null;
+    }
+    const pos = pendingScrollPosRef.current;
+    pendingScrollPosRef.current = null;
+    if (pos === null) return;
+    lastScrollPersistAtRef.current = Date.now();
+    try {
+      sessionStorage.setItem('hermes_chat_scroll_pos', String(pos));
+    } catch (_) {}
+  };
+
+  const scheduleScrollPersist = (pos: number) => {
+    pendingScrollPosRef.current = pos;
+    const since = Date.now() - lastScrollPersistAtRef.current;
+    if (since >= SCROLL_PERSIST_MIN_INTERVAL_MS) {
+      flushScrollPersist();
+      return;
+    }
+    if (scrollPersistTimerRef.current) return; // trailing write already queued
+    scrollPersistTimerRef.current = setTimeout(
+      flushScrollPersist,
+      SCROLL_PERSIST_MIN_INTERVAL_MS - since
+    );
+  };
+
+  // A tab switch unmounts this view; without this flush the last gesture's
+  // position would be lost if it landed inside the throttle window.
+  React.useEffect(() => {
+    return () => {
+      if (pendingScrollPosRef.current !== null) flushScrollPersist();
+    };
+  }, []);
+
   const handleContainerScroll = (e: React.UIEvent<HTMLDivElement>) => {
     const el = e.currentTarget;
-    setIsAwayFromBottom(el.scrollHeight - el.scrollTop - el.clientHeight > 80);
-    setIsScrolledDown(el.scrollTop > 350);
-    try {
-      sessionStorage.setItem('hermes_chat_scroll_pos', String(el.scrollTop));
-    } catch (_) {}
+    applyAwayFromBottom(el.scrollHeight - el.scrollTop - el.clientHeight > 80);
+    applyScrolledDown(el.scrollTop > 350);
+    scheduleScrollPersist(el.scrollTop);
   };
 
   return (
@@ -3687,7 +3754,7 @@ export default function ChatView() {
       {isAwayFromBottom && (
         <button
           onClick={() => {
-            setIsAwayFromBottom(false);
+            applyAwayFromBottom(false);
             setUnreadStreamingTokens(0);
             const el = messagesContainerRef.current;
             if (el) {
