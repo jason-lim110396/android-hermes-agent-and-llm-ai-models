@@ -1,6 +1,7 @@
 import { AVAILABLE_MODELS } from './models';
 import { loadKnowledgeDocs } from '@/utils/knowledgeBase';
-import type { Wllama } from '@wllama/wllama/esm/index.js';
+import { isWebGpuOffloadEnabled } from '@/utils/inferencePrefs';
+import type { Wllama, LoadModelParams, DownloadOptions } from '@wllama/wllama/esm/index.js';
 
 // Pure CPU (WebAssembly) inference backend via @wllama/wllama v3 (llama.cpp compiled to WASM).
 // Uses the v3 API: Wllama.loadModelFromUrl() for download+load,
@@ -199,6 +200,74 @@ export async function unloadWllamaEngine(): Promise<void> {
   }
 }
 
+// Decode is memory-bandwidth bound on CPU, and the wllama build bundled with
+// this app ships llama.cpp's ggml WebGPU backend: passing n_gpu_layers > 0 hands
+// the layers to the GPU instead of running them through WASM threads. For the
+// small models that fit in GPU-visible memory this is the single biggest
+// decode-throughput lever available here, so it is worth using when the device
+// offers a WebGPU adapter at all.
+//
+// The size cap is deliberate. Mobile GPUs (Adreno/Mali/PowerVR) are the
+// low-throughput cluster in the LlamaWeb evaluation: they only fit the smallest
+// models before memory pressure, and the weights have to live in GPU buffers on
+// top of everything else the WebView holds. Models above the cap keep the
+// pure-CPU path they have today — the 22-37GB Qwen4 builds are nowhere near
+// eligible.
+const WEBGPU_OFFLOAD_MAX_MB = 1536;
+
+// wllama only wires WebGPU up when JSPI is available: the ggml backend's
+// adapter/device setup goes through WebAssembly.Suspending, and wllama's own
+// source warns that WebGPU is disabled where JSPI is missing. Without it the
+// load would fail late (after minutes of weight download), so check up front.
+function hasJspi(): boolean {
+  try {
+    return Boolean((WebAssembly as unknown as { Suspending?: unknown }).Suspending);
+  } catch (_) {
+    return false;
+  }
+}
+
+async function shouldOffloadToWebGpu(spec: { sizeMB?: number }): Promise<boolean> {
+  // The Settings toggle lets a device with a flaky GPU driver opt out without
+  // losing the feature everywhere else.
+  if (!isWebGpuOffloadEnabled()) return false;
+  const sizeMB = spec.sizeMB ?? 0;
+  if (!(sizeMB > 0 && sizeMB <= WEBGPU_OFFLOAD_MAX_MB)) return false;
+  if (typeof navigator === 'undefined' || !('gpu' in navigator)) return false;
+  if (!hasJspi()) return false;
+  // navigator.gpu existing does not mean an adapter does: some WebViews expose
+  // the API with no usable GPU behind it. Probing here (milliseconds, cached by
+  // the browser) avoids attempting a load that would fail after the weights
+  // finish downloading.
+  try {
+    const gpu = (navigator as unknown as { gpu: { requestAdapter: () => Promise<unknown> } }).gpu;
+    if (!(await gpu.requestAdapter())) return false;
+  } catch (_) {
+    return false;
+  }
+  return true;
+}
+
+// A load that failed halfway can leave the worker's module state unusable —
+// wllama refuses to run loadModel() twice on the same instance — so the caller
+// retries on a fresh one. exit() on a half-initialised worker may itself never
+// settle, hence the timeout: a stuck worker must not hold the engine lock.
+async function safeExitWllama(instance: Wllama): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      instance.exit(),
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, 3000);
+      }),
+    ]);
+  } catch (_) {
+    // Nothing to recover: the instance is being discarded anyway.
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 // Get or initialize a Wllama engine with the given model loaded for inference
 async function getOrInitWllamaEngine(
   modelId: string,
@@ -246,6 +315,10 @@ async function getOrInitWllamaEngine(
       ? Math.max(2, Math.min(8, navigator.hardwareConcurrency - 1))
       : 2;
 
+    // Decide the backend before the capability log so the line reports what the
+    // session will actually run on.
+    const useWebGpu = await shouldOffloadToWebGpu(spec);
+
     // Honest capability line for logs: wllama can only start WASM worker
     // threads when the page is cross-origin isolated (SharedArrayBuffer is
     // hidden otherwise) and then silently runs on a single thread. This says
@@ -253,6 +326,10 @@ async function getOrInitWllamaEngine(
     try {
       console.log(
         `[Hermes CPU] ${spec.name}: threads requested=${mobileThreads}, ` +
+        `backend=${useWebGpu ? 'webgpu-offload' : 'cpu'} ` +
+        `(model ${spec.sizeMB}MB, offload cap ${WEBGPU_OFFLOAD_MAX_MB}MB, ` +
+        `webgpuPref=${typeof navigator !== 'undefined' && 'gpu' in navigator}, ` +
+        `jspi=${hasJspi()}, offloadPref=${isWebGpuOffloadEnabled()}), ` +
         `crossOriginIsolated=${typeof window !== 'undefined' ? window.crossOriginIsolated : 'n/a'}, ` +
         `SharedArrayBuffer=${typeof SharedArrayBuffer}`
       );
@@ -287,50 +364,81 @@ async function getOrInitWllamaEngine(
     }
 
     // Use loadModelFromUrl with useCache: true so cached models load instantly from disk/IndexedDB
-    await wllama.loadModelFromUrl(
-      { url: spec.ggufUrl },
-      {
-        n_ctx: nCtx,
-        // Prompt prefill runs in batches; a full-width batch (up to the whole
-        // context) processes a long prompt in fewer passes than the engine's
-        // smaller default, which is where most of the waiting happens.
-        n_batch: nCtx,
-        n_threads: mobileThreads,
-        n_gpu_layers: 0, // pure CPU
-        // q8_0 KV cache: roughly half the memory traffic of the f16 default
-        // during attention, with no meaningful quality cost. Bigger context in
-        // less RAM, and decode (token-by-token speed) is bandwidth-bound on
-        // CPU, so this is the cheapest real speedup available here.
-        cache_type_k: 'q8_0',
-        cache_type_v: 'q8_0',
-        // Flash attention reads the KV cache with fused kernels instead of
-        // materialising the full attention matrix, which is what makes the
-        // q8_0 KV cache above legal (llama.cpp refuses a quantized V cache
-        // without it). Decode is bandwidth-bound on CPU, so this is a real
-        // per-token win, and if a backend ever lacks the kernel llama.cpp
-        // logs a warning and falls back rather than failing the load.
-        flash_attn: true,
-        useCache: true,
-        progressCallback: ({ loaded, total }: { loaded: number; total: number }) => {
-          if (onProgress && total > 0) {
-            const pct = loaded / total;
-            onProgress({
-              progress: 0.15 + pct * 0.8,
-              timeElapsed: 0,
-              text: pct < 1
-                ? `Downloading ${spec.name} (${Math.round(pct * 100)}%)...`
-                : `Parsing & mounting ${spec.name} weights...`,
-            });
-          }
-        },
+    //
+    // Built as a function of the layer count so the GPU attempt and the CPU
+    // fallback below share one definition of the load parameters — the two runs
+    // must differ only in where the layers execute.
+    const loadParams = (
+      gpuLayers: number
+    ): LoadModelParams & DownloadOptions & { useCache?: boolean } => ({
+      n_ctx: nCtx,
+      // Prompt prefill runs in batches; a full-width batch (up to the whole
+      // context) processes a long prompt in fewer passes than the engine's
+      // smaller default, which is where most of the waiting happens.
+      n_batch: nCtx,
+      n_threads: mobileThreads,
+      // 0 keeps the pure-CPU path (and makes wllama stub navigator.gpu inside
+      // the worker so llama.cpp never probes it). 99999 hands every layer to
+      // the ggml WebGPU backend compiled into this wllama build; llama.cpp
+      // clamps it to the model's real layer count.
+      n_gpu_layers: gpuLayers,
+      // q8_0 KV cache: roughly half the memory traffic of the f16 default
+      // during attention, with no meaningful quality cost. Bigger context in
+      // less RAM, and decode (token-by-token speed) is bandwidth-bound on
+      // CPU, so this is the cheapest real speedup available here.
+      cache_type_k: 'q8_0',
+      cache_type_v: 'q8_0',
+      // Flash attention reads the KV cache with fused kernels instead of
+      // materialising the full attention matrix, which is what makes the
+      // q8_0 KV cache above legal (llama.cpp refuses a quantized V cache
+      // without it). Decode is bandwidth-bound on CPU, so this is a real
+      // per-token win, and if a backend ever lacks the kernel llama.cpp
+      // logs a warning and falls back rather than failing the load.
+      flash_attn: true,
+      useCache: true,
+      progressCallback: ({ loaded, total }: { loaded: number; total: number }) => {
+        if (onProgress && total > 0) {
+          const pct = loaded / total;
+          onProgress({
+            progress: 0.15 + pct * 0.8,
+            timeElapsed: 0,
+            text: pct < 1
+              ? `Downloading ${spec.name} (${Math.round(pct * 100)}%)...`
+              : `Parsing & mounting ${spec.name} weights...`,
+          });
+        }
+      },
+    });
+
+    let loadedWllama = wllama;
+    try {
+      await wllama.loadModelFromUrl({ url: spec.ggufUrl }, loadParams(useWebGpu ? 99999 : 0));
+    } catch (err) {
+      if (!useWebGpu) throw err;
+      // The GPU load refused (no adapter in the worker, driver error, shader
+      // compile failure). That must never cost the user their request: drop to
+      // the pure-CPU path on a fresh instance, because a partially initialised
+      // worker cannot be reloaded — loadModel() refuses a second run.
+      console.warn(`[Hermes CPU] ${spec.name}: WebGPU offload failed, restarting on CPU:`, err);
+      if (onProgress) {
+        onProgress({ progress: 0.2, timeElapsed: 0, text: `GPU offload unavailable — restarting ${spec.name} on CPU...` });
       }
-    );
+      await safeExitWllama(wllama);
+      const cpuWllama = new Wllama(
+        { default: wasmUrl },
+        {
+          allowOffline: true,
+        }
+      );
+      await cpuWllama.loadModelFromUrl({ url: spec.ggufUrl }, loadParams(0));
+      loadedWllama = cpuWllama;
+    }
 
     if (onProgress) onProgress({ progress: 1.0, timeElapsed: 0, text: `${spec.name} ready!` });
 
-    activeWllama = wllama;
+    activeWllama = loadedWllama;
     currentLoadedGgufUrl = spec.ggufUrl;
-    return wllama;
+    return loadedWllama;
   } finally {
     releaseEngineInitLock();
   }
