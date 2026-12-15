@@ -234,12 +234,16 @@ async function getOrInitWllamaEngine(
 
     const wasmUrl = getWllamaWasmUrl();
 
-    // Dynamically size the CPU thread pool for the device. The old hard cap of
-    // 4 left 8-core phones with idle cores during prompt prefill (the slowest
-    // part of a reply); 75% of the cores, capped at 6, keeps two cores free
-    // for the UI/renderer so chat scrolling does not fight inference.
+    // Dynamically size the CPU thread pool for the device: every core except
+    // one, clamped to 2..8. The previous 75%-capped-at-6 heuristic undershot
+    // real hardware — a 6-core phone ran only 4 threads and an 8-core phone
+    // only 6 — while prompt prefill, the slowest part of a reply, scales close
+    // to linearly with thread count until the cores are saturated. Reserving
+    // exactly one core keeps the renderer able to paint chat scrolling while
+    // generation runs, and the 8-thread ceiling stops oversized pools from
+    // thrashing under big.LITTLE scheduling.
     const mobileThreads = typeof navigator !== 'undefined' && navigator.hardwareConcurrency
-      ? Math.max(2, Math.min(6, Math.floor(navigator.hardwareConcurrency * 0.75)))
+      ? Math.max(2, Math.min(8, navigator.hardwareConcurrency - 1))
       : 2;
 
     // Honest capability line for logs: wllama can only start WASM worker
