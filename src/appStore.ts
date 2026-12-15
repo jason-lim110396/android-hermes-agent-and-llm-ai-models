@@ -16,6 +16,7 @@ import {
   type VisionInferenceResult,
 } from './inferenceEngine';
 import { abortActiveCpuDownloads } from './wasmInferenceEngine';
+import { setWebGpuOffloadEnabled } from './utils/inferencePrefs';
 import {
   clearPersistedSessions,
   loadPersistedSessions,
@@ -231,6 +232,12 @@ interface AppStore {
   // Performance & Power Efficiency Mode
   performanceMode: 'balanced' | 'eco' | 'performance';
   setPerformanceMode: (mode: 'balanced' | 'eco' | 'performance') => void;
+  // Hand small GGUF models to the WebGPU backend inside wllama instead of the
+  // WASM thread pool. On by default; the engine falls back to CPU on its own if
+  // the GPU refuses the load, and this switch is the manual escape hatch for a
+  // device whose GPU driver misbehaves.
+  webGpuOffload: boolean;
+  setWebGpuOffload: (enabled: boolean) => void;
   isAppVisible: boolean;
   setIsAppVisible: (visible: boolean) => void;
 
@@ -503,8 +510,23 @@ function loadRemoteInferenceConfig(): { apiEndpoint: string; customModelName: st
   }
 }
 
+// Opt-out is sticky: a user who disabled GPU offload because their driver
+// misbehaved must not get it switched back on by every app restart.
+function loadWebGpuOffloadPref(): boolean {
+  if (typeof window === 'undefined') return true;
+  try {
+    return localStorage.getItem('androidllm_webgpu_offload') !== '0';
+  } catch (_) {
+    return true;
+  }
+}
+
 export const useAppStore = create<AppStore>((set, get) => {
   const persistedRemoteConfig = loadRemoteInferenceConfig();
+  const persistedWebGpuOffload = loadWebGpuOffloadPref();
+  // Push the persisted choice into the runtime prefs the engines read; the
+  // store's own state is only what the Settings UI renders.
+  setWebGpuOffloadEnabled(persistedWebGpuOffload);
   return {
   currentTab: 'chat',
   setCurrentTab: (tab) => set({ currentTab: tab }),
@@ -1951,6 +1973,16 @@ export const useAppStore = create<AppStore>((set, get) => {
 
   performanceMode: 'balanced',
   setPerformanceMode: (mode) => set({ performanceMode: mode }),
+  webGpuOffload: persistedWebGpuOffload,
+  setWebGpuOffload: (enabled) => {
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.setItem('androidllm_webgpu_offload', enabled ? '1' : '0');
+      } catch (_) {}
+    }
+    setWebGpuOffloadEnabled(enabled);
+    set({ webGpuOffload: enabled });
+  },
   isAppVisible: typeof document !== 'undefined' ? document.visibilityState === 'visible' : true,
   setIsAppVisible: (val) => set({ isAppVisible: val }),
 

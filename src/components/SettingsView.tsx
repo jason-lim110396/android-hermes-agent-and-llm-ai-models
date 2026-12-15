@@ -29,6 +29,7 @@ import {
   RefreshCw,
   BatteryCharging,
   Gauge,
+  Cpu,
   Zap,
   Check,
   Trash2,
@@ -205,6 +206,8 @@ export default function SettingsView() {
   const [editFallbackModel, setEditFallbackModel] = useState('');
   const performanceMode = useAppStore((s) => s.performanceMode);
   const setPerformanceMode = useAppStore((s) => s.setPerformanceMode);
+  const webGpuOffload = useAppStore((s) => s.webGpuOffload);
+  const setWebGpuOffload = useAppStore((s) => s.setWebGpuOffload);
   const hardwareProfile = useAppStore((s) => s.hardwareProfile);
   const chatSessions = useAppStore((s) => s.chatSessions);
   const agentSessions = useAppStore((s) => s.agentSessions);
@@ -974,6 +977,46 @@ export default function SettingsView() {
                 Max tokens/sec, unthrottled WebGPU hardware compute for flagship smartphones.
               </p>
             </button>
+          </div>
+        </div>
+
+        {/* WEBGPU OFFLOAD FOR SMALL ON-DEVICE MODELS */}
+        <div className="bg-gradient-to-br from-zinc-900 via-zinc-900/90 to-zinc-950 border border-zinc-800 rounded-2xl p-3.5 shadow-xl space-y-2.5">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Cpu className="w-4 h-4 text-violet-400" />
+              <div>
+                <label className="text-xs font-bold text-white block">GPU Offload for Small Models</label>
+                <p className="text-[10px] text-zinc-400">Runs GGUF models up to 1.5GB on the WebGPU compute backend instead of WASM CPU threads</p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setWebGpuOffload(!webGpuOffload);
+                triggerHaptic('light');
+              }}
+              role="switch"
+              aria-checked={webGpuOffload}
+              className={`w-11 h-6 flex items-center rounded-full p-1 transition-colors cursor-pointer shrink-0 ${
+                webGpuOffload ? 'bg-violet-500' : 'bg-zinc-800'
+              }`}
+            >
+              <div
+                className={`bg-white w-4 h-4 rounded-full shadow-md transform transition-transform ${
+                  webGpuOffload ? 'translate-x-5' : 'translate-x-0'
+                }`}
+              />
+            </button>
+          </div>
+          <p className="text-[10px] text-zinc-400">
+            Decode is memory-bandwidth bound; moving the weights into GPU memory lifts tokens/sec on small models.
+            Large models (22GB+) always stay on CPU — they cannot fit in GPU-visible memory. If the GPU refuses to load, the app
+            automatically restarts the model on CPU. Turn this off if the GPU driver on your device misbehaves.
+          </p>
+          <div className="flex items-center justify-between text-[10px] text-zinc-500 pt-1.5 border-t border-zinc-800/80 font-mono">
+            <span>Applies to next model load</span>
+            <span className="text-zinc-400">{webGpuOffload ? 'Enabled' : 'Disabled (CPU only)'}</span>
           </div>
         </div>
 
