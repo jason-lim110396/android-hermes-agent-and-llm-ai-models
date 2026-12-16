@@ -151,7 +151,7 @@ export default function TableSpreadsheetModal({
     a.href = url;
     a.download = `hermes-table-${Date.now()}.csv`;
     a.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const handleCopy = async (type: 'csv' | 'markdown') => {

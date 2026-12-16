@@ -189,7 +189,7 @@ export default function MathFormulaModal({
     a.href = url;
     a.download = `Hermes_Math_${Date.now()}.tex`;
     a.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const handleSendToHermes = () => {

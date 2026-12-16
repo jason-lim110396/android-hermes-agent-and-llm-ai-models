@@ -849,7 +849,7 @@ export default function BenchmarkStudio() {
               a.href = url;
               a.download = `Hermes_Tokenizer_${tokenizerModel}_${Date.now()}.json`;
               a.click();
-              URL.revokeObjectURL(url);
+              setTimeout(() => URL.revokeObjectURL(url), 1000);
             };
 
             return (

@@ -380,7 +380,7 @@ export default function SettingsView() {
     a.href = url;
     a.download = `hermes_ai_backup_${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
     setBackupStatus('Exported successfully!');
     setTimeout(() => setBackupStatus(null), 3000);
   };

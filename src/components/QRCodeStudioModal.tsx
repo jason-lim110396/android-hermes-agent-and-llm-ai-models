@@ -196,7 +196,7 @@ export default function QRCodeStudioModal({
     a.href = url;
     a.download = `hermes_qr_${mode}_${Date.now()}.svg`;
     a.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   // Insert to active chat
