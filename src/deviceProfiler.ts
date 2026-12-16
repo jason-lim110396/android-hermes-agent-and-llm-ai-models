@@ -6,6 +6,8 @@ export interface DeviceHardwareProfile {
   webviewVersion: string | null;
   gpuRenderer: string;
   storageEstimateGB: {
+    /** False when navigator.storage.estimate() could not provide a reading. */
+    measured: boolean;
     quota: number;
     usage: number;
     available: number;
@@ -68,17 +70,21 @@ export async function profileMobileHardware(): Promise<DeviceHardwareProfile> {
   }
 
   // Storage estimation
-  let quota = 32;
-  let usage = 2.4;
+  let quota = 0;
+  let usage = 0;
+  let storageMeasured = false;
   if (typeof navigator !== 'undefined' && navigator.storage && navigator.storage.estimate) {
     try {
       const est = await navigator.storage.estimate();
-      if (est.quota) quota = Math.round((est.quota / (1024 * 1024 * 1024)) * 10) / 10;
-      if (est.usage) usage = Math.round((est.usage / (1024 * 1024 * 1024)) * 10) / 10;
+      const validQuota = typeof est.quota === 'number' && Number.isFinite(est.quota) && est.quota >= 0;
+      const validUsage = typeof est.usage === 'number' && Number.isFinite(est.usage) && est.usage >= 0;
+      if (validQuota) quota = Math.round((est.quota as number) / (1024 * 1024 * 1024) * 10) / 10;
+      if (validUsage) usage = Math.round((est.usage as number) / (1024 * 1024 * 1024) * 10) / 10;
+      storageMeasured = validQuota && validUsage;
     } catch (_) {}
   }
 
-  const available = Math.max(0, Math.round((quota - usage) * 10) / 10);
+  const available = storageMeasured ? Math.max(0, Math.round((quota - usage) * 10) / 10) : 0;
 
   // Determine Mobile Tier & Best Model
   let deviceTier: DeviceHardwareProfile['deviceTier'] = 'standard';
@@ -110,6 +116,7 @@ export async function profileMobileHardware(): Promise<DeviceHardwareProfile> {
     webviewVersion,
     gpuRenderer,
     storageEstimateGB: {
+      measured: storageMeasured,
       quota,
       usage,
       available,

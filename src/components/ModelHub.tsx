@@ -351,7 +351,7 @@ export default function ModelHub() {
             </div>
             <div className="flex items-center gap-1.5 text-zinc-300">
               <HardDrive className="w-3.5 h-3.5 text-emerald-400" />
-              <span>Free: {hardwareProfile.storageEstimateGB.available} GB ({totalCachedMB > 0 ? `${(totalCachedMB / 1024).toFixed(1)} GB cached` : '0 cached'})</span>
+              <span>Free: {hardwareProfile.storageEstimateGB.measured ? `${hardwareProfile.storageEstimateGB.available} GB` : 'unavailable'} ({totalCachedMB > 0 ? `${(totalCachedMB / 1024).toFixed(1)} GB cached` : '0 cached'})</span>
             </div>
             <div className="flex items-center gap-1.5 text-zinc-300">
               <Zap className="w-3.5 h-3.5 text-amber-400" />
@@ -414,12 +414,12 @@ export default function ModelHub() {
           </div>
         )}
 
-        {hardwareProfile && hardwareProfile.storageEstimateGB.available < 1.5 ? (
+        {hardwareProfile && hardwareProfile.storageEstimateGB.measured && hardwareProfile.storageEstimateGB.available < 1.5 ? (
           <div className="p-2 mt-1.5 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-200 text-[10px] font-semibold flex items-center gap-2">
             <AlertTriangle className="w-4 h-4 shrink-0 text-rose-400 animate-pulse" />
             <span>Critical Storage Warning: Only {hardwareProfile.storageEstimateGB.available} GB left. Large model downloads may be refused or aborted by Android.</span>
           </div>
-        ) : hardwareProfile && hardwareProfile.storageEstimateGB.available < 3.5 ? (
+        ) : hardwareProfile && hardwareProfile.storageEstimateGB.measured && hardwareProfile.storageEstimateGB.available < 3.5 ? (
           <div className="p-1.5 mt-1 rounded bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[10px] font-medium flex items-center gap-1.5">
             <AlertTriangle className="w-3 h-3 shrink-0 text-amber-400" />
             <span>Low phone storage ({hardwareProfile.storageEstimateGB.available} GB left). Tap &quot;Smart Purge Unused&quot; to release space.</span>
@@ -817,7 +817,7 @@ export default function ModelHub() {
                         <span>{dlState.errorMessage}</span>
                       </div>
                     )}
-                    {hardwareProfile && hardwareProfile.storageEstimateGB.available * 1024 < model.sizeMB && (
+                    {hardwareProfile && hardwareProfile.storageEstimateGB.measured && hardwareProfile.storageEstimateGB.available * 1024 < model.sizeMB && (
                       <div className="flex items-center gap-1 text-[9px] text-amber-400 font-medium mb-1.5">
                         <AlertTriangle className="w-3 h-3 text-amber-400 shrink-0" />
                         <span>Insufficient free space ({hardwareProfile.storageEstimateGB.available} GB free &lt; {(model.sizeMB / 1024).toFixed(1)} GB required)</span>
