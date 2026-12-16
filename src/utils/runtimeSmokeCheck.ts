@@ -17,11 +17,52 @@ async function fetchWithTimeout(url: string, timeoutMs: number): Promise<Respons
   }
 }
 
+interface WebGpuLike {
+  requestAdapter?: () => Promise<unknown | null>;
+}
+
+async function probeGpuAdapter(gpu: WebGpuLike, timeoutMs: number): Promise<'available' | 'no-adapter' | 'timeout' | 'error'> {
+  if (typeof gpu.requestAdapter !== 'function') return 'error';
+  let timeoutId: ReturnType<typeof setTimeout> | null = null;
+  const timeout = new Promise<'timeout'>((resolve) => {
+    timeoutId = setTimeout(() => resolve('timeout'), timeoutMs);
+  });
+  try {
+    return await Promise.race([
+      gpu.requestAdapter().then((adapter) => (adapter ? 'available' : 'no-adapter')),
+      timeout,
+    ]);
+  } catch (_) {
+    return 'error';
+  } finally {
+    if (timeoutId) clearTimeout(timeoutId);
+  }
+}
+
 export async function runRuntimeSmokeChecks(): Promise<SmokeCheckResult> {
   const checks: { name: string; ok: boolean; detail: string }[] = [];
 
-  const hasWebGpu = typeof navigator !== 'undefined' && 'gpu' in navigator;
-  checks.push({ name: 'WebGPU', ok: hasWebGpu, detail: hasWebGpu ? 'Available' : 'Missing (CPU fallback)' });
+  let hasWebGpu = false;
+  let webGpuDetail = 'Missing (CPU fallback)';
+  if (typeof navigator !== 'undefined' && 'gpu' in navigator) {
+    const gpu = (navigator as Navigator & { gpu?: WebGpuLike }).gpu;
+    if (gpu) {
+      const adapter = await probeGpuAdapter(gpu, 4000);
+      if (adapter === 'available') {
+        hasWebGpu = true;
+        webGpuDetail = 'Available (adapter acquired)';
+      } else if (adapter === 'no-adapter') {
+        webGpuDetail = 'No compatible GPU adapter (CPU fallback)';
+      } else if (adapter === 'timeout') {
+        webGpuDetail = 'Adapter probe timed out (CPU fallback)';
+      } else {
+        webGpuDetail = 'Adapter request failed (CPU fallback)';
+      }
+    } else {
+      webGpuDetail = 'Incomplete API surface (CPU fallback)';
+    }
+  }
+  checks.push({ name: 'WebGPU', ok: hasWebGpu, detail: webGpuDetail });
 
   const hasIndexedDb = typeof indexedDB !== 'undefined';
   checks.push({ name: 'IndexedDB', ok: hasIndexedDb, detail: hasIndexedDb ? 'Available' : 'Missing' });
