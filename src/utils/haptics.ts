@@ -46,9 +46,11 @@ const INTENSITY_MULTIPLIERS: Record<HapticIntensity, number> = {
 };
 
 export function getHapticIntensity(): HapticIntensity {
-  if (typeof window === 'undefined' || !window.localStorage) return 'normal';
+  if (typeof window === 'undefined') return 'normal';
   try {
-    const saved = localStorage.getItem(STORAGE_KEY_HAPTIC_INTENSITY);
+    // Accessing window.localStorage itself throws SecurityError when storage
+    // is blocked, so keep it inside the try block.
+    const saved = window.localStorage.getItem(STORAGE_KEY_HAPTIC_INTENSITY);
     if (saved && (saved === 'off' || saved === 'subtle' || saved === 'crisp' || saved === 'normal' || saved === 'heavy')) {
       return saved as HapticIntensity;
     }
@@ -57,9 +59,9 @@ export function getHapticIntensity(): HapticIntensity {
 }
 
 export function setHapticIntensity(intensity: HapticIntensity): void {
-  if (typeof window === 'undefined' || !window.localStorage) return;
+  if (typeof window === 'undefined') return;
   try {
-    localStorage.setItem(STORAGE_KEY_HAPTIC_INTENSITY, intensity);
+    window.localStorage.setItem(STORAGE_KEY_HAPTIC_INTENSITY, intensity);
   } catch (_) {}
 }
 
