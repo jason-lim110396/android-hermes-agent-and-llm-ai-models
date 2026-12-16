@@ -2400,6 +2400,8 @@ export default function SettingsView() {
 
           {storageReport && (
             <div className="space-y-2 bg-zinc-950/40 rounded-xl p-2.5 border border-zinc-800/80">
+              {storageReport.measured ? (
+                <>
               <div className="flex items-center justify-between text-[11px]">
                 <span className="text-zinc-400 font-mono">Usage</span>
                 <span className="font-mono font-bold text-zinc-200">
@@ -2443,6 +2445,12 @@ export default function SettingsView() {
                   </button>
                 )}
               </div>
+                </>
+              ) : (
+                <div className="text-[10px] text-zinc-500">
+                  Storage estimate is unavailable in this WebView, so usage and free space are not reported.
+                </div>
+              )}
             </div>
           )}
 

@@ -619,11 +619,19 @@ export default function DeviceDiagnostics() {
             <HardDrive className="w-4 h-4 text-indigo-400" />
           </div>
           <div className="text-lg font-black text-white">
-            {storageReport ? `${storageReport.availableGB} GB` : hardwareProfile ? `${hardwareProfile.storageEstimateGB.available} GB` : 'Detecting...'}
+            {storageReport
+              ? storageReport.measured
+                ? `${storageReport.availableGB} GB`
+                : 'Unavailable'
+              : hardwareProfile
+              ? hardwareProfile.storageEstimateGB.measured
+                ? `${hardwareProfile.storageEstimateGB.available} GB`
+                : 'Unavailable'
+              : 'Detecting...'}
           </div>
           <div className="flex items-center justify-between mt-0.5">
             <span className="text-[10px] text-zinc-500">
-              {storageReport ? `${storageReport.percentUsed}% used` : 'IndexedDB quota free'}
+              {storageReport ? (storageReport.measured ? `${storageReport.percentUsed}% used` : 'Storage estimate unavailable') : 'IndexedDB quota free'}
             </span>
             {storageReport?.isPersisted && (
               <span className="flex items-center gap-1 text-[9px] text-emerald-400 font-mono">
@@ -646,7 +654,7 @@ export default function DeviceDiagnostics() {
                 <h2 className="text-sm font-bold text-white">
                   Storage Quota & Sovereign Eviction Defense
                 </h2>
-                {storageReport && (
+                {storageReport?.measured && (
                   <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold border ${
                     storageReport.health === 'optimal'
                       ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30'
@@ -688,8 +696,14 @@ export default function DeviceDiagnostics() {
           </button>
         </div>
 
+        {storageReport && !storageReport.measured && (
+          <div className="p-2.5 rounded-xl bg-zinc-950/60 border border-zinc-800/80 text-[11px] text-zinc-400">
+            Storage estimate is unavailable in this WebView, so free space is not reported.
+          </div>
+        )}
+
         {/* Storage Bar */}
-        {storageReport && (
+        {storageReport && storageReport.measured && (
           <div className="space-y-2">
             <div className="flex items-center justify-between text-xs font-mono">
               <span className="text-zinc-400">

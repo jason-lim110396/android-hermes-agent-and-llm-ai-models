@@ -1,12 +1,14 @@
 // Storage guard helper for mobile inference, quota estimation, and eviction safety.
 
 export interface StorageQuotaReport {
+  /** False when the WebView could not supply a storage estimate; numeric fields are then zero, not defaults. */
+  measured: boolean;
   quotaGB: number;
   usageGB: number;
   availableGB: number;
   percentUsed: number;
   isPersisted: boolean;
-  health: 'optimal' | 'adequate' | 'low' | 'critical';
+  health: 'optimal' | 'adequate' | 'low' | 'critical' | 'unknown';
   healthLabel: string;
   indexedDbMB?: number;
   cachesMB?: number;
@@ -36,8 +38,10 @@ export function hasEnoughStorage(availableGB: number, requiredGB: number): boole
  * Reads detailed storage quota from navigator.storage with eviction persistence status.
  */
 export async function getStorageQuotaReport(): Promise<StorageQuotaReport> {
-  let quotaGB = 32.0;
-  let usageGB = 2.4;
+  let quotaGB = 0;
+  let usageGB = 0;
+  let hasQuota = false;
+  let hasUsage = false;
   let isPersisted = false;
   let indexedDbMB: number | undefined;
   let cachesMB: number | undefined;
@@ -52,11 +56,13 @@ export async function getStorageQuotaReport(): Promise<StorageQuotaReport> {
     if (navigator.storage.estimate) {
       try {
         const est = await navigator.storage.estimate();
-        if (typeof est.quota === 'number' && Number.isFinite(est.quota)) {
+        if (typeof est.quota === 'number' && Number.isFinite(est.quota) && est.quota >= 0) {
           quotaGB = +(est.quota / (1024 * 1024 * 1024)).toFixed(2);
+          hasQuota = true;
         }
-        if (typeof est.usage === 'number' && Number.isFinite(est.usage)) {
+        if (typeof est.usage === 'number' && Number.isFinite(est.usage) && est.usage >= 0) {
           usageGB = +(est.usage / (1024 * 1024 * 1024)).toFixed(2);
+          hasUsage = true;
         }
 
         const usageDetails = (est as StorageEstimate & { usageDetails?: { indexedDB?: number; caches?: number } }).usageDetails;
@@ -70,6 +76,21 @@ export async function getStorageQuotaReport(): Promise<StorageQuotaReport> {
         }
       } catch (_) {}
     }
+  }
+
+  if (!hasQuota || !hasUsage) {
+    return {
+      measured: false,
+      quotaGB: 0,
+      usageGB: 0,
+      availableGB: 0,
+      percentUsed: 0,
+      isPersisted,
+      health: 'unknown',
+      healthLabel: 'Storage Estimate Unavailable',
+      indexedDbMB,
+      cachesMB,
+    };
   }
 
   const availableGB = Math.max(0, +(quotaGB - usageGB).toFixed(2));
@@ -90,6 +111,7 @@ export async function getStorageQuotaReport(): Promise<StorageQuotaReport> {
   }
 
   return {
+    measured: true,
     quotaGB,
     usageGB,
     availableGB,
@@ -129,6 +151,14 @@ export async function checkStorageHeadroom(requiredMB: number): Promise<Headroom
   }
 
   const report = await getStorageQuotaReport();
+  if (!report.measured) {
+    return {
+      canFit: false,
+      remainingAfterMB: 0,
+      status: 'insufficient',
+      recommendation: 'Storage estimate is unavailable on this WebView, so free space cannot be verified before downloading.',
+    };
+  }
   const availableMB = report.availableGB * 1024;
   const safetyBufferMB = 500;
   const remainingAfterMB = +(availableMB - requiredMB).toFixed(0);
