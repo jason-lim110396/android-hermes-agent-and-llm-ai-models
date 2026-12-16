@@ -14,6 +14,7 @@ import { navigatorExtras } from '@/utils/browserGlobals';
 type Sentinel = { released: boolean; release: () => Promise<void> };
 
 let activeSentinel: Sentinel | null = null;
+let pendingRequest: Promise<void> | null = null;
 let releaseTimer: ReturnType<typeof setTimeout> | null = null;
 let holdDesired = false;
 let requestId = 0;
@@ -67,24 +68,46 @@ export function subscribeWakeLockState(listener: (active: boolean) => void): () 
 
 async function requestLock(): Promise<void> {
   if (!isWakeLockSupported() || !userPrefEnabled || isBatterySaverActive) return;
-  const thisRequest = ++requestId;
-  try {
-    const granted: Sentinel = await navigatorExtras().wakeLock!.request('screen');
-    if (thisRequest !== requestId || !holdDesired || !userPrefEnabled || isBatterySaverActive) {
-      if (!granted.released) {
+  // Never replace a live sentinel: the old one would leak and keep the screen
+  // locked after this feature releases its own handle.
+  if (activeSentinel && !activeSentinel.released) return;
+  // Deduplicate concurrent hold/visibility calls into one platform request.
+  if (pendingRequest) return pendingRequest;
+
+  const run = (async () => {
+    const thisRequest = ++requestId;
+    try {
+      const granted: Sentinel = await navigatorExtras().wakeLock!.request('screen');
+      if (thisRequest !== requestId || !holdDesired || !userPrefEnabled || isBatterySaverActive) {
+        if (!granted.released) {
+          try {
+            await granted.release();
+          } catch (_) {}
+        }
+        return;
+      }
+      if (activeSentinel && !activeSentinel.released) {
+        // Defensive: release the newly granted handle if a live one appeared.
         try {
           await granted.release();
         } catch (_) {}
+        return;
       }
-      return;
-    }
-    activeSentinel = granted;
-    notifyListeners();
-  } catch (_) {
-    if (thisRequest === requestId) {
-      activeSentinel = null;
+      activeSentinel = granted;
       notifyListeners();
+    } catch (_) {
+      if (thisRequest === requestId) {
+        activeSentinel = null;
+        notifyListeners();
+      }
     }
+  })();
+
+  pendingRequest = run;
+  try {
+    await run;
+  } finally {
+    if (pendingRequest === run) pendingRequest = null;
   }
 }
 
@@ -141,7 +164,7 @@ export function holdWakeLock(): void {
     clearTimeout(releaseTimer);
     releaseTimer = null;
   }
-  if (!activeSentinel && userPrefEnabled && !isBatterySaverActive) {
+  if (!isWakeLockActive() && userPrefEnabled && !isBatterySaverActive) {
     requestLock();
   }
 }
