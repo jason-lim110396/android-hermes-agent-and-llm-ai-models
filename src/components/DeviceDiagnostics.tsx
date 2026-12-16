@@ -375,7 +375,7 @@ export default function DeviceDiagnostics() {
     a.href = url;
     a.download = `${certificationSeal.certId}.json`;
     a.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   useEffect(() => {

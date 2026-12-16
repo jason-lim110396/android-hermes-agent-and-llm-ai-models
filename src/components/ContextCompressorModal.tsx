@@ -192,7 +192,7 @@ export default function ContextCompressorModal({
     a.href = url;
     a.download = `Hermes_Context_Compacted_${Date.now()}.json`;
     a.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   if (!isOpen) return null;

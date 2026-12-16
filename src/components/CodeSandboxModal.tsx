@@ -375,7 +375,7 @@ export default function CodeSandboxModal({
     a.href = url;
     a.download = `hermes-sandbox-${Date.now()}.html`;
     a.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   if (!isOpen) return null;

@@ -430,7 +430,7 @@ export default function VoiceStudio() {
     a.href = url;
     a.download = `Hermes_Trimmed_Cut_${Date.now()}.wav`;
     a.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
     setTrimmerStatus('Exported Hermes_Trimmed_Cut.wav audio bundle.');
     triggerHaptic(40);
   };
@@ -968,7 +968,7 @@ export default function VoiceStudio() {
     a.href = url;
     a.download = `voice_note_${new Date().toISOString().slice(0, 10)}.txt`;
     a.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const formatTimecode = (totalMs: number, delimiter: ',' | '.') => {
@@ -1021,7 +1021,7 @@ export default function VoiceStudio() {
     a.href = url;
     a.download = `subtitles_${new Date().toISOString().slice(0, 10)}.${format}`;
     a.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const handleSendToAgent = (prefixPrompt?: string) => {
@@ -2129,7 +2129,7 @@ export default function VoiceStudio() {
                   a.href = url;
                   a.download = `Hermes_Vocoder_${vocoderPreset}_${Date.now()}.dsp.txt`;
                   a.click();
-                  URL.revokeObjectURL(url);
+                  setTimeout(() => URL.revokeObjectURL(url), 1000);
                   setVocoderFeedback(`Exported DSP preset configuration file.`);
                   vocoderFeedbackTimeoutRef.current = setTimeout(() => {
                     setVocoderFeedback(null);

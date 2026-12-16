@@ -204,7 +204,7 @@ export default function FileSearchStudio() {
     a.href = url;
     a.download = 'Hermes_Knowledge_Backup.json';
     a.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
     setIsBackingUp(false);
     setMaintenanceFeedback('Knowledge backup exported successfully.');
     triggerHaptic(35);
@@ -422,7 +422,7 @@ export default function FileSearchStudio() {
     a.href = url;
     a.download = `hermes-vector-knowledge-base-${Date.now()}.json`;
     a.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const getTypeIcon = (type: IndexedFile['type']) => {

@@ -241,7 +241,7 @@ export default function TaskWorkflowsStudio() {
     document.body.appendChild(a);
     a.click();
     if (typeof document !== 'undefined') document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
     triggerHaptic(20);
   };
   const [isToolTesterOpen, setIsToolTesterOpen] = useState(false);

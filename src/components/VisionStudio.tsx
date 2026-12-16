@@ -1959,7 +1959,7 @@ export default function VisionStudio() {
                     a.href = url;
                     a.download = `OCR_Translation_${ocrTranslateLang}_${Date.now()}.txt`;
                     a.click();
-                    URL.revokeObjectURL(url);
+                    setTimeout(() => URL.revokeObjectURL(url), 1000);
                     setOcrTranslateFeedback('Exported translation file.');
                     setTimeout(() => setOcrTranslateFeedback(null), 2500);
                   }}

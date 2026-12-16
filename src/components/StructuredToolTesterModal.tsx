@@ -171,7 +171,7 @@ export default function StructuredToolTesterModal({ isOpen, onClose }: Structure
     a.href = url;
     a.download = `${currentTool.name}_schema.${ext}`;
     a.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
     triggerHaptic(40);
   };
 

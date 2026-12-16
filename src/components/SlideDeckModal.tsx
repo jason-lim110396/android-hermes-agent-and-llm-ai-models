@@ -181,7 +181,7 @@ export default function SlideDeckModal({
     a.href = url;
     a.download = `${deckTitle.replace(/\s+/g, '_')}_Deck.html`;
     a.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
     triggerHaptic(40);
   };
 
