@@ -1462,6 +1462,12 @@ export async function callRealLLMInference({
             stallTimer = null;
           }
         };
+        // Token pacing is a minimum INTERVAL between token deliveries, not an extra
+        // sleep on top of generation time: a token that already took 30ms only needs
+        // to wait out the remainder of the target interval, so eco mode (20ms) and the
+        // backgrounded 40ms floor no longer stack a full delay on every token.
+        // 0 means "no token of this turn seen yet".
+        let lastTokenAt = 0;
         try {
           while (true) {
             if (signal.aborted) {
@@ -1510,8 +1516,18 @@ export async function callRealLLMInference({
               const effectiveDelay = isBackgrounded
                 ? Math.max(pacingDelayMs, 40, thermalDelay)
                 : Math.max(pacingDelayMs, thermalDelay);
-              if (effectiveDelay > 0) {
-                await new Promise((r) => setTimeout(r, effectiveDelay));
+              const now = performance.now();
+              if (lastTokenAt === 0) {
+                // First token of the turn: record when it arrived so later tokens can
+                // measure against it; no artificial delay on the first token.
+                lastTokenAt = now;
+              } else {
+                // Sleep only what is left of the target interval after generation time.
+                const sleepMs = Math.max(0, effectiveDelay - (now - lastTokenAt));
+                if (sleepMs > 0) {
+                  await new Promise((r) => setTimeout(r, sleepMs));
+                }
+                lastTokenAt = performance.now();
               }
             }
           }
