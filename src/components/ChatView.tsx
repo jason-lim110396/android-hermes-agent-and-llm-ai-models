@@ -372,6 +372,123 @@ const FormattedCodeBlock = React.memo(function FormattedCodeBlock({
   );
 });
 
+// --- Memoized message body ---------------------------------------------------
+// During streaming the store flushes new text every ~90ms, which re-renders
+// ChatView and used to re-run the whole content pipeline (think-tag splitting,
+// code-fence splitting, search-highlight regex) for *every* message on *every*
+// flush. These helpers are module-level and the body is a React.memo component,
+// so only the message whose text actually changed does that work; finished
+// messages bail out on shallow prop comparison.
+
+function renderHighlightedText(text: string, query?: string): React.ReactNode {
+  if (!query || !query.trim()) return text;
+  const escaped = query.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const regex = new RegExp(`(${escaped})`, 'gi');
+  const parts = text.split(regex);
+  if (parts.length <= 1) return text;
+  return parts.map((part, i) =>
+    regex.test(part) ? (
+      <mark key={i} className="bg-amber-400/40 text-amber-200 px-0.5 rounded font-bold">
+        {part}
+      </mark>
+    ) : (
+      part
+    )
+  );
+}
+
+function renderFormattedContent(
+  content: string,
+  highlightQuery: string | undefined,
+  onRunInSandbox?: (code: string) => void
+): React.ReactNode {
+  if (!content.includes('```')) {
+    return (
+      <div className="whitespace-pre-wrap leading-relaxed">
+        {renderHighlightedText(content, highlightQuery)}
+      </div>
+    );
+  }
+  const parts = content.split(/(```[\s\S]*?(?:```|$))/g);
+  return (
+    <div className="space-y-2">
+      {parts.map((part, idx) => {
+        if (part.startsWith('```')) {
+          const raw = part.endsWith('```') && part.length >= 6 ? part.slice(3, -3) : part.slice(3);
+          const lines = raw.replace(/^\r?\n/, '').split('\n');
+          const firstLine = lines[0] || '';
+          const isLangHeader = /^[a-zA-Z0-9_-]+$/.test(firstLine.trim());
+          const lang = isLangHeader ? firstLine.trim() : '';
+          const codeText = lang ? lines.slice(1).join('\n') : lines.join('\n');
+          return (
+            <FormattedCodeBlock
+              key={idx}
+              language={lang}
+              code={codeText}
+              onRunInSandbox={onRunInSandbox}
+            />
+          );
+        }
+        if (!part) return null;
+        return (
+          <div key={idx} className="whitespace-pre-wrap leading-relaxed">
+            {renderHighlightedText(part, highlightQuery)}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+interface MessageBodyProps {
+  content: string;
+  isStreaming?: boolean;
+  highlightQuery?: string;
+  onRunInSandbox?: (code: string) => void;
+}
+
+const MessageBody = React.memo(function MessageBody({
+  content,
+  isStreaming,
+  highlightQuery,
+  onRunInSandbox,
+}: MessageBodyProps) {
+  const text = content || (isStreaming ? 'Thinking...' : '');
+  // If content has   ...   or unclosed
+  if (text.includes('</think>')) {
+    const thinkStart = text.indexOf('</think>');
+    const thinkEnd = text.indexOf('</think>');
+    const beforeThink = text.slice(0, thinkStart);
+    let thinkContent = '';
+    let afterThink = '';
+    if (thinkEnd !== -1) {
+      thinkContent = text.slice(thinkStart + 7, thinkEnd).trim();
+      afterThink = text.slice(thinkEnd + 8).trim();
+    } else {
+      thinkContent = text.slice(thinkStart + 7).trim();
+    }
+
+    return (
+      <>
+        {beforeThink && renderFormattedContent(beforeThink, highlightQuery, onRunInSandbox)}
+        {thinkContent && (
+          <details className="rounded-xl bg-zinc-950/70 border border-zinc-800 p-2 text-zinc-400 text-[11px] font-mono select-text" open={isStreaming && !afterThink}>
+            <summary className="cursor-pointer text-amber-400 font-bold flex items-center gap-1.5 py-0.5 select-none hover:text-amber-300">
+              <span>🧠 Deep Thinking Process</span>
+              {isStreaming && !afterThink && <span className="animate-pulse text-[10px] text-amber-500">• reasoning...</span>}
+            </summary>
+            <div className="mt-1.5 pt-1.5 border-t border-zinc-800/80 whitespace-pre-wrap leading-relaxed text-zinc-300">
+              {thinkContent}
+            </div>
+          </details>
+        )}
+        {afterThink && renderFormattedContent(afterThink, highlightQuery, onRunInSandbox)}
+      </>
+    );
+  }
+  return renderFormattedContent(text, highlightQuery, onRunInSandbox);
+});
+
 export default function ChatView() {
   const hardwareProfile = useAppStore((s) => s.hardwareProfile);
   const operatingMode = useAppStore((s) => s.operatingMode);
@@ -2197,61 +2314,6 @@ export default function ChatView() {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
-  const renderHighlightedText = (text: string, query?: string) => {
-    if (!query || !query.trim()) return text;
-    const escaped = query.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const regex = new RegExp(`(${escaped})`, 'gi');
-    const parts = text.split(regex);
-    if (parts.length <= 1) return text;
-    return parts.map((part, i) =>
-      regex.test(part) ? (
-        <mark key={i} className="bg-amber-400/40 text-amber-200 px-0.5 rounded font-bold">
-          {part}
-        </mark>
-      ) : (
-        part
-      )
-    );
-  };
-
-  const renderFormattedContent = (content: string, highlightQuery?: string) => {
-    if (!content.includes('```')) {
-      return (
-        <div className="whitespace-pre-wrap leading-relaxed">
-          {renderHighlightedText(content, highlightQuery)}
-        </div>
-      );
-    }
-    const parts = content.split(/(```[\s\S]*?(?:```|$))/g);
-    return (
-      <div className="space-y-2">
-        {parts.map((part, idx) => {
-          if (part.startsWith('```')) {
-            const raw = part.endsWith('```') && part.length >= 6 ? part.slice(3, -3) : part.slice(3);
-            const lines = raw.replace(/^\r?\n/, '').split('\n');
-            const firstLine = lines[0] || '';
-            const isLangHeader = /^[a-zA-Z0-9_-]+$/.test(firstLine.trim());
-            const lang = isLangHeader ? firstLine.trim() : '';
-            const codeText = lang ? lines.slice(1).join('\n') : lines.join('\n');
-            return (
-              <FormattedCodeBlock
-                key={idx}
-                language={lang}
-                code={codeText}
-                onRunInSandbox={handleRunInSandbox}
-              />
-            );
-          }
-          if (!part) return null;
-          return (
-            <div key={idx} className="whitespace-pre-wrap leading-relaxed">
-              {renderHighlightedText(part, highlightQuery)}
-            </div>
-          );
-        })}
-      </div>
-    );
-  };
 
   // Scroll Position Memory across Tab Switches & Mounts
   const hasRestoredScrollRef = useRef(false);
@@ -3333,45 +3395,12 @@ export default function ChatView() {
                       }`}
                     >
                       <div className={`space-y-2 font-sans ${activeFontSizeOption.bubbleClass}`}>
-                        {(() => {
-                          const content = msg.content || (msg.isStreaming ? 'Thinking...' : '');
-                          // If content has <think> ... </think> or unclosed <think>
-                          if (content.includes('<think>')) {
-                            const thinkStart = content.indexOf('<think>');
-                            const thinkEnd = content.indexOf('</think>');
-                            const beforeThink = content.slice(0, thinkStart);
-                            let thinkContent = '';
-                            let afterThink = '';
-                            if (thinkEnd !== -1) {
-                              thinkContent = content.slice(thinkStart + 7, thinkEnd).trim();
-                              afterThink = content.slice(thinkEnd + 8).trim();
-                            } else {
-                              thinkContent = content.slice(thinkStart + 7).trim();
-                            }
-
-                            const activeHighlight = showSearch && searchQuery.trim() ? searchQuery.trim() : undefined;
-
-                            return (
-                              <>
-                                {beforeThink && renderFormattedContent(beforeThink, activeHighlight)}
-                                {thinkContent && (
-                                  <details className="rounded-xl bg-zinc-950/70 border border-zinc-800 p-2 text-zinc-400 text-[11px] font-mono select-text" open={msg.isStreaming && !afterThink}>
-                                    <summary className="cursor-pointer text-amber-400 font-bold flex items-center gap-1.5 py-0.5 select-none hover:text-amber-300">
-                                      <span>🧠 Deep Thinking Process</span>
-                                      {msg.isStreaming && !afterThink && <span className="animate-pulse text-[10px] text-amber-500">• reasoning...</span>}
-                                    </summary>
-                                    <div className="mt-1.5 pt-1.5 border-t border-zinc-800/80 whitespace-pre-wrap leading-relaxed text-zinc-300">
-                                      {thinkContent}
-                                    </div>
-                                  </details>
-                                )}
-                                {afterThink && renderFormattedContent(afterThink, activeHighlight)}
-                              </>
-                            );
-                          }
-                          const activeHighlight = showSearch && searchQuery.trim() ? searchQuery.trim() : undefined;
-                          return renderFormattedContent(content, activeHighlight);
-                        })()}
+                        <MessageBody
+                          content={msg.content}
+                          isStreaming={msg.isStreaming}
+                          highlightQuery={showSearch && searchQuery.trim() ? searchQuery.trim() : undefined}
+                          onRunInSandbox={handleRunInSandbox}
+                        />
                       </div>
                     </div>
                   )}
