@@ -1339,6 +1339,9 @@ export async function callRealLLMInference({
           maxTokens: effectiveMaxTokens,
           onProgress,
           onStreamChunk,
+          // Same signal the rest of the run uses: one Stop cancels the remote
+          // fetch, the WebLLM loop, and the wllama worker alike.
+          signal,
         });
         if (remoteExhaustedReason) {
           try {

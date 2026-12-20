@@ -63,9 +63,46 @@ function releaseEngineInitLock(): void {
 
 let cpuInferenceAborted = false;
 
+// Generation-level cancellation controller for the one in-flight chat
+// completion. wllama polls its worker for result chunks on the main thread
+// and only notices an abort between polls, so handing it a real AbortSignal
+// is what makes Stop actually stop: wllama then cancels the request in the
+// worker (releasing the slot that occupies the context) instead of the app
+// merely ignoring the chunks while the model decodes the rest of the reply
+// in the background.
+let activeGenerationController: AbortController | null = null;
+
+// No new output for this long during generation means the run is wedged
+// (stalled worker, dropped WebGL/WebGPU context, unresponsive wasm thread).
+// Prefill of a long prompt on a slow phone can legitimately take minutes,
+// so this is deliberately generous: it exists to end a hang, not to be fast.
+const CPU_STALL_TIMEOUT_MS = 180000;
+
 export function abortActiveCpuInference(): void {
   cpuInferenceAborted = true;
-  // Wllama v3 doesn't expose an abort method on inference — we use the flag
+  const controller = activeGenerationController;
+  if (controller && !controller.signal.aborted) {
+    try {
+      controller.abort();
+    } catch (_) {}
+  }
+}
+
+// Discard the live engine after a stall: a worker that stopped answering may
+// still hold a half-run request, and wllama refuses to reload a instance that
+// has already loaded once. Clearing the module reference and exiting (bounded
+// by safeExitWllama) guarantees the next message starts on a fresh instance
+// instead of queuing behind a wedged one.
+async function resetCpuEngineAfterStall(): Promise<void> {
+  await acquireEngineInitLock();
+  try {
+    const stale = activeWllama;
+    activeWllama = null;
+    currentLoadedGgufUrl = null;
+    if (stale) await safeExitWllama(stale);
+  } finally {
+    releaseEngineInitLock();
+  }
 }
 
 // Check if a CPU model is cached in the browser's storage (via wllama ModelManager)
@@ -535,6 +572,7 @@ export async function callCpuLLMInference({
   maxTokens = 512,
   onProgress,
   onStreamChunk,
+  signal,
 }: {
   messages: { role: string; content: string }[];
   modelId: string;
@@ -543,9 +581,36 @@ export async function callCpuLLMInference({
   maxTokens?: number;
   onProgress?: (text: string, pct: number) => void;
   onStreamChunk: (chunk: string) => void;
+  signal?: AbortSignal;
 }): Promise<string> {
   const spec = AVAILABLE_MODELS.find((m) => m.id === modelId);
   cpuInferenceAborted = false;
+
+  const generationAbort = new AbortController();
+  activeGenerationController = generationAbort;
+  let stallTriggered = false;
+  let stallTimer: ReturnType<typeof setTimeout> | null = null;
+
+  // Armed once generation starts and re-armed on every received chunk, so the
+  // clock always measures "time since the model last produced something".
+  const armStallWatchdog = () => {
+    if (stallTimer) clearTimeout(stallTimer);
+    stallTimer = setTimeout(() => {
+      stallTriggered = true;
+      try {
+        generationAbort.abort();
+      } catch (_) {}
+    }, CPU_STALL_TIMEOUT_MS);
+  };
+  const relayExternalAbort = () => {
+    try {
+      generationAbort.abort();
+    } catch (_) {}
+  };
+  if (signal) {
+    if (signal.aborted) relayExternalAbort();
+    else signal.addEventListener('abort', relayExternalAbort, { once: true });
+  }
 
   try {
     // Knowledge-search requests (embedding models) never touch the LLM
@@ -593,14 +658,24 @@ export async function callCpuLLMInference({
     ];
     let fullGenerated = '';
 
+    // Arm the watchdog only now: model download/mount above can legitimately
+    // take many minutes and reports its own progress, while this window covers
+    // prefill + decode, where "no output at all" is a genuine fault.
+    armStallWatchdog();
+
     // Use createChatCompletion with stream:true and onData callback for true streaming
-    await wllama.createChatCompletion({
+    const completion = wllama.createChatCompletion({
       messages: formattedMessages,
       stream: true,
       temperature,
       max_tokens: maxTokens,
+      // Real cancellation: wllama checks this between result polls and then
+      // cancels the request inside the worker, freeing the slot instead of
+      // letting the model finish an answer the user already abandoned.
+      abortSignal: generationAbort.signal,
       onData: (chunk) => {
-        if (cpuInferenceAborted) return;
+        if (cpuInferenceAborted || generationAbort.signal.aborted) return;
+        armStallWatchdog();
         const delta = chunk.choices?.[0]?.delta?.content || '';
         if (delta) {
           fullGenerated += delta;
@@ -608,14 +683,43 @@ export async function callCpuLLMInference({
         }
       },
     });
+    // If this run gives up first (Stop or watchdog), the wllama promise can
+    // settle later or never; attach a handler so that outcome can never reach
+    // the console as an unhandled rejection.
+    completion.catch(() => {});
+
+    // Race the generation against our own cancellation so the chat always
+    // settles promptly: a wedged worker must not pin the UI on a promise that
+    // never resolves, which is exactly what happens today.
+    const cancellation = new Promise<never>((_, reject) => {
+      const fail = () => reject(new Error('CPU generation cancelled'));
+      if (generationAbort.signal.aborted) fail();
+      else generationAbort.signal.addEventListener('abort', fail, { once: true });
+    });
+    await Promise.race([completion, cancellation]);
 
     // wllama can resolve normally after a user stop (the onData handler just
     // stops emitting). Without this check the caller would treat the aborted
     // generation as a completed one and overwrite the stopped notice.
-    if (cpuInferenceAborted) throw new Error('Task stopped by user');
+    if (cpuInferenceAborted || signal?.aborted || generationAbort.signal.aborted) {
+      throw new Error('Task stopped by user');
+    }
 
     return fullGenerated;
   } catch (err: unknown) {
+    // The watchdog fired: report it as the fault it is (never as a user stop,
+    // which would hide the failure) and drop the unresponsive engine first so
+    // the retry runs on a clean instance instead of queuing behind a stuck one.
+    if (stallTriggered && !cpuInferenceAborted && !signal?.aborted) {
+      console.warn(`[Hermes CPU] ${spec?.name || modelId}: generation stalled, resetting engine:`, err);
+      try {
+        await resetCpuEngineAfterStall();
+      } catch (_) {}
+      throw new Error(
+        `The model stopped responding: no new output for ${Math.round(CPU_STALL_TIMEOUT_MS / 1000)} seconds. ` +
+        `The model was reset automatically - send your message again.`
+      );
+    }
     if (cpuInferenceAborted || errorName(err) === 'AbortError' || errorName(err) === 'WllamaAbortError') {
       throw new Error('Task stopped by user');
     }
@@ -628,5 +732,9 @@ export async function callCpuLLMInference({
       `If the model failed to load, it may need to be re-downloaded — try deleting and re-downloading it in the Model Hub.`;
     onStreamChunk(errorDisplay);
     return errorDisplay;
+  } finally {
+    if (stallTimer) clearTimeout(stallTimer);
+    if (signal) signal.removeEventListener('abort', relayExternalAbort);
+    if (activeGenerationController === generationAbort) activeGenerationController = null;
   }
 }
