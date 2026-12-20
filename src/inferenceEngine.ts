@@ -21,6 +21,7 @@ import {
   abortActiveCpuInference,
   unloadWllamaEngine,
 } from './wasmInferenceEngine';
+import { trimMessagesForContext } from '@/utils/promptBudget';
 
 /**
  * True for a valid Server-Sent Events protocol line, not error text.
@@ -1403,9 +1404,25 @@ export async function callRealLLMInference({
 
         if (signal.aborted) throw new Error('Task stopped by user');
 
+        // Keep the prompt inside this model's context window so long chats
+        // do not push prefill past it (see utils/promptBudget). Oldest turns
+        // go first; the newest message is always kept.
+        const { messages: budgetedMessages, droppedTurns, truncated } =
+          trimMessagesForContext(messages, {
+            systemPrompt,
+            contextWindow: modelSpec?.contextWindow || 4096,
+            maxTokens: effectiveMaxTokens,
+          });
+        if (droppedTurns > 0 || truncated) {
+          console.info(
+            `[WebLLM] prompt trimmed for ${modelSpec?.contextWindow || 4096}-token window: ` +
+              `${droppedTurns} oldest turn(s) dropped${truncated ? ', newest message truncated' : ''}`
+          );
+        }
+
         const formattedMessages = [
           { role: 'system' as const, content: systemPrompt },
-          ...messages.map((m) => ({
+          ...budgetedMessages.map((m) => ({
             role: (m.role === 'user' ? 'user' : 'assistant') as 'user' | 'assistant',
             content: m.content,
           })),
