@@ -1441,45 +1441,96 @@ export async function callRealLLMInference({
         });
 
         let fullGenerated = '';
-        for await (const chunk of chunks) {
-          if (signal.aborted) {
-            try {
-              const interruptible = engine as unknown as { interruptGenerate?: () => void };
-              if (typeof interruptible.interruptGenerate === 'function') {
-                interruptible.interruptGenerate();
-              }
-            } catch (_) {}
-            throw new Error('Task stopped by user');
+        // Stall watchdog: the WebLLM stream can go silent without ever
+        // erroring (dead GPU context, driver hang), and `for await` would
+        // then wait forever - the user stuck on "Thinking..." with no way
+        // out. Each wait for the next chunk is raced against a timer; on
+        // timeout the engine is interrupted and the error flows into the
+        // normal retry/fallback path below.
+        const WEBLLM_STALL_TIMEOUT_MS = 180000;
+        const chunkIterator = chunks[Symbol.asyncIterator]();
+        let stallTimer: ReturnType<typeof setTimeout> | null = null;
+        const armStallWatchdog = (): Promise<never> =>
+          new Promise<never>((_, reject) => {
+            stallTimer = setTimeout(() => {
+              reject(new Error(`The model stopped responding: no new output for ${WEBLLM_STALL_TIMEOUT_MS / 1000} seconds`));
+            }, WEBLLM_STALL_TIMEOUT_MS);
+          });
+        const clearStallWatchdog = () => {
+          if (stallTimer) {
+            clearTimeout(stallTimer);
+            stallTimer = null;
           }
-          const delta = chunk.choices[0]?.delta?.content || '';
-          if (delta) {
-            fullGenerated += delta;
-            onStreamChunk(fullGenerated);
-            // Dynamic Background Power Saver & Thermal Adaptive Yield:
-            // When user switches away or locks phone during inference, throttle pacing
-            // to 40ms to eliminate GPU thermal runaway and prevent Android LMK killing.
-            // Also clamp pacing by thermal governor yield delay when SoC heats up.
-            const isBackgrounded = typeof document !== 'undefined' && document.visibilityState === 'hidden';
-            // Performance mode is documented as "maximum token speed without
-            // artificial delay", but the warm-state pacing (15ms per token
-            // once the junction hits 41.5C) was still applied there, which
-            // alone caps output at ~66 tok/s. Skip only that mild step in
-            // Performance mode: the hard throttled state (45C+) and an
-            // explicit "cool" governor keep their delays in every mode.
-            const thermalTelemetry = getThermalTelemetry();
-            const thermalDelay =
-              performanceMode === 'performance' &&
-              thermalTelemetry.state !== 'throttled' &&
-              thermalTelemetry.governorMode !== 'cool'
-                ? 0
-                : thermalTelemetry.yieldDelayMs;
-            const effectiveDelay = isBackgrounded
-              ? Math.max(pacingDelayMs, 40, thermalDelay)
-              : Math.max(pacingDelayMs, thermalDelay);
-            if (effectiveDelay > 0) {
-              await new Promise((r) => setTimeout(r, effectiveDelay));
+        };
+        try {
+          while (true) {
+            if (signal.aborted) {
+              try {
+                const interruptible = engine as unknown as { interruptGenerate?: () => void };
+                if (typeof interruptible.interruptGenerate === 'function') {
+                  interruptible.interruptGenerate();
+                }
+              } catch (_) {}
+              throw new Error('Task stopped by user');
+            }
+            const nextChunk = chunkIterator.next();
+            // If the watchdog wins, the pending next() is abandoned: mark it
+            // handled so a late rejection never becomes an unhandled one.
+            nextChunk.catch(() => {});
+            let result: Awaited<typeof nextChunk>;
+            try {
+              result = await Promise.race([nextChunk, armStallWatchdog()]);
+            } finally {
+              clearStallWatchdog();
+            }
+            if (result.done) break;
+            const chunk = result.value;
+            const delta = chunk.choices?.[0]?.delta?.content || '';
+            if (delta) {
+              fullGenerated += delta;
+              onStreamChunk(fullGenerated);
+              // Dynamic Background Power Saver & Thermal Adaptive Yield:
+              // When user switches away or locks phone during inference, throttle pacing
+              // to 40ms to eliminate GPU thermal runaway and prevent Android LMK killing.
+              // Also clamp pacing by thermal governor yield delay when SoC heats up.
+              const isBackgrounded = typeof document !== 'undefined' && document.visibilityState === 'hidden';
+              // Performance mode is documented as "maximum token speed without
+              // artificial delay", but the warm-state pacing (15ms per token
+              // once the junction hits 41.5C) was still applied there, which
+              // alone caps output at ~66 tok/s. Skip only that mild step in
+              // Performance mode: the hard throttled state (45C+) and an
+              // explicit "cool" governor keep their delays in every mode.
+              const thermalTelemetry = getThermalTelemetry();
+              const thermalDelay =
+                performanceMode === 'performance' &&
+                thermalTelemetry.state !== 'throttled' &&
+                thermalTelemetry.governorMode !== 'cool'
+                  ? 0
+                  : thermalTelemetry.yieldDelayMs;
+              const effectiveDelay = isBackgrounded
+                ? Math.max(pacingDelayMs, 40, thermalDelay)
+                : Math.max(pacingDelayMs, thermalDelay);
+              if (effectiveDelay > 0) {
+                await new Promise((r) => setTimeout(r, effectiveDelay));
+              }
             }
           }
+        } catch (stallErr: unknown) {
+          // A hung stream almost certainly left the GPU context poisoned;
+          // interrupt generation and unload so the retry (or the user's next
+          // attempt) starts from a fresh engine instead of the dead one.
+          try {
+            const interruptible = engine as unknown as { interruptGenerate?: () => void };
+            if (typeof interruptible.interruptGenerate === 'function') {
+              interruptible.interruptGenerate();
+            }
+          } catch (_) {}
+          if (errorText(stallErr).includes('stopped responding')) {
+            try { await unloadWebLLMEngine(); } catch (_) {}
+          }
+          throw stallErr;
+        } finally {
+          clearStallWatchdog();
         }
 
         if (remoteExhaustedReason) {
