@@ -1,6 +1,7 @@
 import { AVAILABLE_MODELS } from './models';
 import { loadKnowledgeDocs } from '@/utils/knowledgeBase';
 import { isWebGpuOffloadEnabled } from '@/utils/inferencePrefs';
+import { trimMessagesForContext } from '@/utils/promptBudget';
 import type { Wllama, LoadModelParams, DownloadOptions } from '@wllama/wllama/esm/index.js';
 
 // Pure CPU (WebAssembly) inference backend via @wllama/wllama v3 (llama.cpp compiled to WASM).
@@ -648,10 +649,29 @@ export async function callCpuLLMInference({
       effectiveSystemPrompt = `${systemPrompt}\n[Role Specialization]: You are Google Gemma 2, specialized in articulate writing, nuanced logic, factual synthesis, and creative explanations.`;
     }
 
+    // Keep the prompt inside the window this engine actually runs with
+    // (n_ctx = min(contextWindow, 2048), see getOrInitWllamaEngine). Without
+    // this, a long chat pushes prefill past the window: time-to-first-token
+    // grows with history and an oversized prompt can be rejected outright.
+    // The newest message is always kept (it is the question being asked).
+    const nCtx = Math.min(spec?.contextWindow || 2048, 2048);
+    const { messages: budgetedMessages, droppedTurns, truncated } =
+      trimMessagesForContext(messages, {
+        systemPrompt: effectiveSystemPrompt,
+        contextWindow: nCtx,
+        maxTokens,
+      });
+    if (droppedTurns > 0 || truncated) {
+      console.info(
+        `[Hermes CPU] prompt trimmed to fit ${nCtx}-token window: ` +
+          `${droppedTurns} oldest turn(s) dropped${truncated ? ', newest message truncated' : ''}`
+      );
+    }
+
     // Build messages in the format wllama expects
     const formattedMessages = [
       { role: 'system' as const, content: effectiveSystemPrompt },
-      ...messages.map((m) => ({
+      ...budgetedMessages.map((m) => ({
         role: (m.role === 'user' ? 'user' : 'assistant') as 'user' | 'assistant',
         content: m.content,
       })),
