@@ -414,6 +414,15 @@ async function getOrInitWllamaEngine(
       // context) processes a long prompt in fewer passes than the engine's
       // smaller default, which is where most of the waiting happens.
       n_batch: nCtx,
+      // n_batch is the logical batch and is already full width (see above);
+      // n_ubatch is the physical pass size llama.cpp actually runs through
+      // the weights. Left unset it stays at the default 512, so every prompt
+      // is chopped into 512-token passes. Doubling it on the pure-CPU path
+      // halves the number of passes per prompt at the cost of a larger
+      // activation buffer. The WebGPU path keeps the conservative default so
+      // its GPU buffers do not grow. Reasoned from llama.cpp batching, not
+      // benchmarked.
+      n_ubatch: gpuLayers > 0 ? 512 : 1024,
       n_threads: mobileThreads,
       // 0 keeps the pure-CPU path (and makes wllama stub navigator.gpu inside
       // the worker so llama.cpp never probes it). 99999 hands every layer to
