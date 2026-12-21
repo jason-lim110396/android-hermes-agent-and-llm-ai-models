@@ -1,5 +1,5 @@
 import { triggerHaptic } from '@/utils/haptics';
-import React, { useRef, useState, useEffect } from 'react';
+import React, { useRef, useState, useEffect, useCallback } from 'react';
 import {
   Send,
   Paperclip,
@@ -875,7 +875,11 @@ export default function ChatView() {
     }
   };
 
-  const handleRunInSandbox = (text: string) => {
+  // Stable identity matters: MessageBody is memoized and receives this
+  // handler as a prop, so a fresh function on every render would defeat the
+  // bailout for every finished message on every stream flush. It only touches
+  // stable setters plus a module-level helper, so [] is safe.
+  const handleRunInSandbox = useCallback((text: string) => {
     const match = text.match(/```(?:html|javascript|js|css|svg)?\s*([\s\S]*?)```/);
     if (match && match[1]) {
       setSandboxInitialCode(match[1].trim());
@@ -884,7 +888,7 @@ export default function ChatView() {
     }
     setIsCodeSandboxOpen(true);
     triggerHaptic('code_exec');
-  };
+  }, []);
 
   // Markdown Table & Spreadsheet Modal State
   const [isTableModalOpen, setIsTableModalOpen] = useState(false);
