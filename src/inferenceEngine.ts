@@ -1193,13 +1193,17 @@ export async function callVisionInference({
   }
 
   const controller = new AbortController();
-  activeInferenceAbortControllers.add(controller);
+  // Named so the listener can be detached again: {once:true} only removes it
+  // when the signal actually aborts, so a caller's long-lived signal used to
+  // keep one dead listener per completed vision call attached forever.
+  const forwardAbort = () => {
+    try { controller.abort(); } catch {}
+  };
   if (signal) {
     if (signal.aborted) throw new Error('Task stopped by user');
-    signal.addEventListener('abort', () => {
-      try { controller.abort(); } catch {}
-    }, { once: true });
+    signal.addEventListener('abort', forwardAbort, { once: true });
   }
+  activeInferenceAbortControllers.add(controller);
 
   const answered: { label?: string; model?: string } = {};
   const visionConfig: InferenceBackendConfig = {
@@ -1251,6 +1255,7 @@ export async function callVisionInference({
       reason: error instanceof Error ? error.message : String(error || 'unknown error'),
     };
   } finally {
+    if (signal) signal.removeEventListener('abort', forwardAbort);
     activeInferenceAbortControllers.delete(controller);
   }
 }
