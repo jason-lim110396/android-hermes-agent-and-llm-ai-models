@@ -188,7 +188,10 @@ export async function downloadCpuModelWeights(
     if (deadlineTimer) clearTimeout(deadlineTimer);
     // The download only needs the modelManager; release the WASM worker/runtime
     // so a completed, cancelled, or timed-out download does not leak a Wllama instance.
-    try { await tempWllama.exit(); } catch (_) {}
+    // Bounded teardown: if the worker wedges, exit() never settles and this
+    // finally would hang a download that has actually finished, leaving the
+    // progress UI stuck on a completed transfer.
+    await safeExitWllama(tempWllama);
   }
 }
 
@@ -203,7 +206,7 @@ export async function deleteCpuModelFromCache(modelId: string): Promise<void> {
       const prev = activeWllama;
       activeWllama = null;
       currentLoadedGgufUrl = null;
-      try { await prev.exit(); } catch (_) {}
+      await safeExitWllama(prev);
     }
 
     const { Wllama } = await import('@wllama/wllama/esm/index.js');
@@ -214,7 +217,7 @@ export async function deleteCpuModelFromCache(modelId: string): Promise<void> {
       const found = models.find((m) => m.url === spec.ggufUrl);
       if (found) await found.remove();
     } finally {
-      try { await tempWllama.exit(); } catch (_) {}
+      await safeExitWllama(tempWllama);
     }
   } catch (err) {
     console.warn('CPU (WASM) cache deletion failed:', err);
@@ -229,9 +232,9 @@ export async function unloadWllamaEngine(): Promise<void> {
       const prev = activeWllama;
       activeWllama = null;
       currentLoadedGgufUrl = null;
-      try {
-        await prev.exit();
-      } catch (_) {}
+      // Bounded: this runs while the engine init lock is held, so an exit()
+      // that never settles would deadlock every future model load behind it.
+      await safeExitWllama(prev);
     }
   } finally {
     releaseEngineInitLock();
@@ -286,10 +289,12 @@ async function shouldOffloadToWebGpu(spec: { sizeMB?: number }): Promise<boolean
   return true;
 }
 
-// A load that failed halfway can leave the worker's module state unusable —
-// wllama refuses to run loadModel() twice on the same instance — so the caller
-// retries on a fresh one. exit() on a half-initialised worker may itself never
-// settle, hence the timeout: a stuck worker must not hold the engine lock.
+// Bounded teardown for any Wllama instance being discarded. exit() goes over
+// the worker message port and may itself never settle — a half-initialised
+// worker after a failed load, or one wedged mid-generation — and every caller
+// below waits on it while holding (or before acquiring) the engine lock, so an
+// unbounded wait turns one stuck worker into a permanently stuck app. The
+// instance is being discarded either way, hence racing instead of cancelling.
 async function safeExitWllama(instance: Wllama): Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
@@ -330,12 +335,15 @@ async function getOrInitWllamaEngine(
 
     const { Wllama } = await import('@wllama/wllama/esm/index.js');
 
-    // Fully exit and release previous engine and memory first
+    // Fully exit and release previous engine and memory first. Bounded: this
+    // runs while the engine init lock is held, so an exit() that never settles
+    // (wedged worker after a stall) would deadlock every later model load —
+    // safeExitWllama caps the wait and the instance is discarded regardless.
     if (activeWllama) {
       const prev = activeWllama;
       activeWllama = null;
       currentLoadedGgufUrl = null;
-      try { await prev.exit(); } catch (_) {}
+      await safeExitWllama(prev);
       await new Promise((r) => setTimeout(r, 60));
     }
 

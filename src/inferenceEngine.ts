@@ -825,6 +825,32 @@ export function abortAllInference(): void {
   abortActiveCpuInference();
 }
 
+// Bound every MLC engine teardown. unload() runs over the engine's worker and
+// can fail to settle — most likely after a poisoned GPU context (a stall or a
+// driver reset), which is exactly when the callers below run it. Unbounded, a
+// hung unload holds the engine init mutex forever: the next message, the next
+// model switch, or the "start fresh after stall" retry blocks behind it and the
+// app stays dead until reload. Racing a deadline lets the caller abandon the
+// instance (it is already dereferenced) and continue; the browser reclaims the
+// buffers when the orphaned worker is eventually torn down.
+const MLC_TEARDOWN_TIMEOUT_MS = 5000;
+
+async function safeUnloadMLCEngine(engine: MLCEngine): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      engine.unload(),
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, MLC_TEARDOWN_TIMEOUT_MS);
+      }),
+    ]);
+  } catch (_) {
+    // The engine is being discarded either way.
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 export async function getOrInitWebLLMEngine(
   modelId: string,
   onProgress?: (report: InitProgressReport) => void
@@ -854,9 +880,7 @@ export async function getOrInitWebLLMEngine(
       const prevEngine = activeMLCEngine;
       activeMLCEngine = null;
       currentLoadedModelId = null;
-      try {
-        await prevEngine.unload();
-      } catch (_) {}
+      await safeUnloadMLCEngine(prevEngine);
       // Give the GPU driver a tick to release buffers before re-allocating
       await new Promise((r) => setTimeout(r, 80));
     }
@@ -923,7 +947,7 @@ export async function downloadModelWeightsOnly(
       const prevEngine = activeMLCEngine;
       activeMLCEngine = null;
       currentLoadedModelId = null;
-      try { await prevEngine.unload(); } catch (_) {}
+      await safeUnloadMLCEngine(prevEngine);
       await new Promise((r) => setTimeout(r, 80));
     }
 
@@ -985,11 +1009,12 @@ export async function deleteModelFromCache(modelId: string): Promise<void> {
 // Unload engine
 export async function unloadWebLLMEngine(): Promise<void> {
   if (activeMLCEngine) {
-    try {
-      await activeMLCEngine.unload();
-    } catch (_) {}
+    const prevEngine = activeMLCEngine;
+    // Null first: even if the bounded unload below times out, every later init
+    // call must see no engine rather than a reference being discarded.
     activeMLCEngine = null;
     currentLoadedModelId = null;
+    await safeUnloadMLCEngine(prevEngine);
   }
 }
 
