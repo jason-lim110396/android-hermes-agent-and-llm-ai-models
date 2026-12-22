@@ -106,27 +106,51 @@ async function resetCpuEngineAfterStall(): Promise<void> {
   }
 }
 
+// Cache-status lookup for many CPU models at once. checkCacheStatus() sweeps
+// every spec in AVAILABLE_MODELS on mount and on Model Hub open; answering one
+// spec at a time boots a throwaway Wllama (a Web Worker + WASM runtime) per
+// model — 23 boots, back to back, before the UI settles. One instance answers
+// for all of them: getModels() reads the same cache and validate() only
+// compares stored metadata (no hashing), so the whole sweep costs a single
+// worker boot.
+export async function getCachedCpuModelIds(modelIds: string[]): Promise<Set<string>> {
+  const cached = new Set<string>();
+  const ggufById = new Map<string, string>();
+  for (const id of modelIds) {
+    const spec = AVAILABLE_MODELS.find((m) => m.id === id);
+    if (spec?.ggufUrl) ggufById.set(id, spec.ggufUrl);
+  }
+  if (ggufById.size === 0) return cached;
+
+  let tempWllama: Wllama | null = null;
+  try {
+    const { Wllama } = await import('@wllama/wllama/esm/index.js');
+    // Throwaway instance for the whole sweep. It must always be exited: a
+    // Wllama instance that is never exited stays alive (its message port
+    // retains it) and leaks ~tens of MB per call — one leak per model is
+    // what OOM-kills low-RAM WebViews. safeExitWllama bounds the exit so a
+    // wedged worker cannot hold the sweep open.
+    tempWllama = new Wllama({ default: getWllamaWasmUrl() });
+    const models = await tempWllama.modelManager.getModels();
+    for (const [id, ggufUrl] of ggufById) {
+      const found = models.find((m) => m.url === ggufUrl);
+      if (found && found.validate() === 'valid') cached.add(id);
+    }
+  } catch (err) {
+    console.warn('CPU (WASM) batch cache check failed:', err);
+  } finally {
+    if (tempWllama) await safeExitWllama(tempWllama);
+  }
+  return cached;
+}
+
 // Check if a CPU model is cached in the browser's storage (via wllama ModelManager)
 export async function isCpuModelCached(modelId: string): Promise<boolean> {
   try {
     const spec = AVAILABLE_MODELS.find((m) => m.id === modelId);
     if (!spec?.ggufUrl) return false;
-
-    const { Wllama } = await import('@wllama/wllama/esm/index.js');
-    const wasmUrl = getWllamaWasmUrl();
-    // Create a throwaway Wllama instance just to check cache status. A Wllama
-    // instance spins up a Web Worker + WASM runtime; without exit() it stays
-    // alive (its message port retains it) and leaks ~tens of MB per call.
-    // checkCacheStatus() calls this once per CPU model on mount and on Model Hub
-    // open, so leaving them un-exited OOM-kills low-RAM WebViews. Always exit.
-    const tempWllama = new Wllama({ default: wasmUrl });
-    try {
-      const models = await tempWllama.modelManager.getModels();
-      const found = models.find((m) => m.url === spec.ggufUrl);
-      return found ? found.validate() === 'valid' : false;
-    } finally {
-      try { await tempWllama.exit(); } catch (_) {}
-    }
+    const cached = await getCachedCpuModelIds([modelId]);
+    return cached.has(modelId);
   } catch (err) {
     console.warn('CPU (WASM) cache check failed:', err);
     return false;
