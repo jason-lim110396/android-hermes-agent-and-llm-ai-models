@@ -2353,6 +2353,10 @@ export default function ChatView() {
   const lastScrollPersistAtRef = useRef(0);
   const scrollPersistTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingScrollPosRef = useRef<number | null>(null);
+  // Last value actually written to storage, so scheduleScrollPersist can drop
+  // scroll events that report a position we already stored (rubber-band and
+  // layout events often re-report the exact same scrollTop).
+  const lastPersistedScrollPosRef = useRef<number | null>(null);
 
   const flushScrollPersist = () => {
     if (scrollPersistTimerRef.current) {
@@ -2365,10 +2369,16 @@ export default function ChatView() {
     lastScrollPersistAtRef.current = Date.now();
     try {
       sessionStorage.setItem('hermes_chat_scroll_pos', String(pos));
+      lastPersistedScrollPosRef.current = pos;
     } catch (_) {}
   };
 
   const scheduleScrollPersist = (pos: number) => {
+    // Same position as the last stored value with nothing queued: there is
+    // nothing to write, so skip the throttle bookkeeping entirely.
+    if (pendingScrollPosRef.current === null && pos === lastPersistedScrollPosRef.current) return;
+    // This exact value is already queued for the trailing write.
+    if (pos === pendingScrollPosRef.current) return;
     pendingScrollPosRef.current = pos;
     const since = Date.now() - lastScrollPersistAtRef.current;
     if (since >= SCROLL_PERSIST_MIN_INTERVAL_MS) {
