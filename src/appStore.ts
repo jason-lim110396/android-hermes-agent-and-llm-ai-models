@@ -2555,6 +2555,20 @@ function updateMsg(
     const activeId = sessionId || get().activeAgentSessionId;
     const sess = get().agentSessions[activeId];
     if (!sess) return;
+    // No-op guard: stream flushes and progress ticks can arrive with content,
+    // the streaming flag and the steps the message already holds. Rebuilding
+    // the whole session tree and calling set() re-renders the chat for nothing,
+    // so bail out before touching any object when nothing would change.
+    // The steps check mirrors the merge rule below (steps only replace the
+    // stored array when non-empty; otherwise the existing array stays).
+    const existing = sess.messages.find((m: ChatMessage) => m.id === id);
+    if (existing &&
+        existing.content === content &&
+        existing.isStreaming === isStreaming &&
+        (steps === existing.agentSteps ||
+         (steps.length === 0 && (!existing.agentSteps || existing.agentSteps.length === 0)))) {
+      return;
+    }
     const msgs = sess.messages.map((m: ChatMessage) => {
       if (m.id === id) {
         return {
@@ -2579,6 +2593,16 @@ function updateMsg(
     const activeId = sessionId || get().activeChatSessionId;
     const sess = get().chatSessions[activeId];
     if (!sess) return;
+    // Same no-op guard as the agent branch above: an unchanged flush must not
+    // rebuild chatSessions (each rebuild re-renders every message in the list).
+    const existing = sess.messages.find((m: ChatMessage) => m.id === id);
+    if (existing &&
+        existing.content === content &&
+        existing.isStreaming === isStreaming &&
+        (steps === existing.agentSteps ||
+         (steps.length === 0 && (!existing.agentSteps || existing.agentSteps.length === 0)))) {
+      return;
+    }
     const msgs = sess.messages.map((m: ChatMessage) => {
       if (m.id === id) {
         return {
