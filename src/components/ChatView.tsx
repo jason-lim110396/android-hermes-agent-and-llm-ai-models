@@ -1426,7 +1426,13 @@ export default function ChatView() {
     const el = messagesContainerRef.current;
     if (el) {
       if (isGenerating) {
-        el.scrollTop = el.scrollHeight;
+        // Already pinned to the bottom (within 2px): skip the write.
+        // Assigning scrollTop forces a layout flush on every streamed chunk
+        // and fires a scroll event that re-persists an unchanged position -
+        // all for a view that cannot move any further down.
+        if (el.scrollHeight - el.scrollTop - el.clientHeight > 2) {
+          el.scrollTop = el.scrollHeight;
+        }
       } else {
         messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
       }
