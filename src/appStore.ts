@@ -2482,7 +2482,7 @@ async function executeDirectChat(
     onProgress: (statusText, pct) => {
       updateMsg(assistantMsgId, [], `${attachPrefix}*[Loading On-Device Model Weights: ${pct}% - ${statusText}]*`, true, set, get, 'chat', sessionId);
     },
-    onStreamChunk: (chunkText) => {
+    onStreamChunk: (chunkText, meta) => {
       // Endpoint switch: clear the failed endpoint's partial answer now,
       // bypassing the throughput throttle used for normal token chunks.
       if (chunkText === '') {
@@ -2490,7 +2490,13 @@ async function executeDirectChat(
         updateMsg(assistantMsgId, [], attachPrefix, true, set, get, 'chat', sessionId);
         return;
       }
-      tokenCount++;
+      if (meta && typeof meta.tokens === 'number' && meta.tokens > 0) {
+        // The provider's own completion count is absolute and includes
+        // reasoning tokens; prefer it over chunk counting when it arrives.
+        tokenCount = meta.tokens;
+      } else {
+        tokenCount++;
+      }
       // Throttled store write: batch per-token updates into ~11fps UI refreshes.
       // The final write below uses the engine's return value (complete text or
       // error text), so any skipped tail is always recovered at the end.
@@ -2500,7 +2506,10 @@ async function executeDirectChat(
         if (!inferenceStartTime) inferenceStartTime = now;
         const elapsedSec = (now - inferenceStartTime) / 1000;
         if (elapsedSec > 0.3) {
-          set({ liveTps: Math.round((tokenCount / elapsedSec) * 10) / 10 });
+          const nextTps = Math.round((tokenCount / elapsedSec) * 10) / 10;
+          // Only write when the displayed value changes: every set() notifies
+          // the whole store, and the tenth often rounds to the same number.
+          if (nextTps !== get().liveTps) set({ liveTps: nextTps });
         }
         updateMsg(assistantMsgId, [], attachPrefix + chunkText, true, set, get, 'chat', sessionId);
       }

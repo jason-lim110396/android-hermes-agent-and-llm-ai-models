@@ -204,7 +204,7 @@ async function streamChatCompletion(
   candidate: FallbackEndpoint,
   payload: { systemPrompt: string; messages: RedactableMessage[]; temperature: number; maxTokens: number },
   signal: AbortSignal,
-  onStreamChunk: (chunk: string) => void
+  onStreamChunk: (chunk: string, meta?: { tokens?: number }) => void
 ): Promise<string> {
   const endpoint = candidate.endpoint.replace(/\/+$/, '');
   const url = endpoint.endsWith('/chat/completions') ? endpoint : `${endpoint}/chat/completions`;
@@ -482,6 +482,15 @@ async function streamChatCompletion(
             fullText += delta;
             onStreamChunk(fullText);
           }
+
+          // Provider-reported completion count (present when the request asked
+          // for stream usage). Absolute total, not a delta: it also counts
+          // reasoning tokens that never appear as content, so consumers can
+          // correct their chunk-based tally with the authoritative number.
+          const usageTokens = parsed?.usage?.completion_tokens;
+          if (typeof usageTokens === 'number' && usageTokens > 0) {
+            onStreamChunk(fullText, { tokens: usageTokens });
+          }
         } catch (_) {}
       }
     }
@@ -563,7 +572,7 @@ async function executeRemoteFallbackChain(
   },
   config: InferenceBackendConfig | undefined,
   signal: AbortSignal,
-  onStreamChunk: (chunk: string) => void,
+  onStreamChunk: (chunk: string, meta?: { tokens?: number }) => void,
   modelSpec?: ModelSpec,
   initialSwitchReason?: string,
   existingHops?: FallbackHop[]
@@ -1014,7 +1023,7 @@ export interface VisionInferenceOptions {
   maxTokens?: number;
   config?: InferenceBackendConfig;
   signal?: AbortSignal;
-  onStreamChunk: (text: string) => void;
+  onStreamChunk: (text: string, meta?: { tokens?: number }) => void;
 }
 
 export interface VisionInferenceResult {
@@ -1173,7 +1182,7 @@ export async function callRealLLMInference({
   performanceMode?: 'balanced' | 'eco' | 'performance';
   config?: InferenceBackendConfig;
   onProgress?: (text: string, pct: number) => void;
-  onStreamChunk: (chunk: string) => void;
+  onStreamChunk: (chunk: string, meta?: { tokens?: number }) => void;
 }): Promise<string> {
   const modelSpec = AVAILABLE_MODELS.find((m) => m.id === modelId);
 
