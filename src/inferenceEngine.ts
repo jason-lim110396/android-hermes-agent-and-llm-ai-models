@@ -844,16 +844,20 @@ function releaseEngineInitLock(): void {
   if (resolve) resolve();
 }
 
-// Global In-Flight Abort Controller for LLM inference & synthetic generation
-let activeInferenceAbortController: AbortController | null = null;
+// Global In-Flight Abort Controllers for LLM inference & synthetic generation
+// A single slot lost whichever run registered last: starting a vision request
+// while a chat was still streaming overwrote the slot, so Stop aborted only
+// the newest call and the older run kept generating. Keep every in-flight
+// run in a set and abort them all.
+const activeInferenceAbortControllers = new Set<AbortController>();
 
 export function abortAllInference(): void {
-  if (activeInferenceAbortController) {
+  for (const controller of activeInferenceAbortControllers) {
     try {
-      activeInferenceAbortController.abort();
+      controller.abort();
     } catch (_) {}
-    activeInferenceAbortController = null;
   }
+  activeInferenceAbortControllers.clear();
   abortActiveCpuInference();
 }
 
@@ -1189,7 +1193,7 @@ export async function callVisionInference({
   }
 
   const controller = new AbortController();
-  activeInferenceAbortController = controller;
+  activeInferenceAbortControllers.add(controller);
   if (signal) {
     if (signal.aborted) throw new Error('Task stopped by user');
     signal.addEventListener('abort', () => {
@@ -1247,9 +1251,7 @@ export async function callVisionInference({
       reason: error instanceof Error ? error.message : String(error || 'unknown error'),
     };
   } finally {
-    if (activeInferenceAbortController === controller) {
-      activeInferenceAbortController = null;
-    }
+    activeInferenceAbortControllers.delete(controller);
   }
 }
 
@@ -1292,7 +1294,7 @@ export async function callRealLLMInference({
 
   // Setup abort controller for this inference run
   const abortCtrl = new AbortController();
-  activeInferenceAbortController = abortCtrl;
+  activeInferenceAbortControllers.add(abortCtrl);
   const signal = abortCtrl.signal;
 
   try {
@@ -1752,9 +1754,7 @@ export async function callRealLLMInference({
     // Unreachable: the loop above always returns or throws on its final attempt.
     throw new Error('On-device inference failed after retries');
   } finally {
-    if (activeInferenceAbortController === abortCtrl) {
-      activeInferenceAbortController = null;
-    }
+    activeInferenceAbortControllers.delete(abortCtrl);
   }
 }
 
