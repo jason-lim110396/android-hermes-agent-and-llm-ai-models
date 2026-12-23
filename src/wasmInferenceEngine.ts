@@ -696,6 +696,15 @@ export async function callCpuLLMInference({
     const completion = wllama.createChatCompletion({
       messages: formattedMessages,
       stream: true,
+      // Reuse what the engine already computed. Every turn used to re-prefill
+      // the entire conversation (system prompt + all earlier turns) before the
+      // first new token, and that prefill is the slowest part of a reply - it
+      // grows with every message. The server layer bundled in this wllama build
+      // matches the longest prefix it already has in the KV cache and only
+      // computes the tokens after it, so a multi-turn chat prefills just the new
+      // message. When nothing matches (history edited, cache cleared) it falls
+      // back to a full prefill, so this can only ever save work.
+      cache_prompt: true,
       temperature,
       max_tokens: maxTokens,
       // Real cancellation: wllama checks this between result polls and then
