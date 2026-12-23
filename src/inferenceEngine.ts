@@ -1495,6 +1495,12 @@ export async function callRealLLMInference({
     // rather than keeping the user waiting through multiple redundant reload cycles.
     const MAX_ATTEMPTS = 2;
     for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+      // Stop must reach prefill too: create() yields no chunk until prefill
+      // finishes, so the per-chunk abort check inside the stream loop cannot
+      // see a Stop press until the first token arrives. One listener per
+      // attempt interrupts the in-flight prefill immediately; it is removed
+      // with the attempt so a retry never stacks a duplicate on the signal.
+      let interruptOnAbort: (() => void) | null = null;
       try {
         if (onProgress) onProgress(attempt === 1 ? 'Loading on-device model weights...' : 'Re-checking GPU buffers...', 15);
         const engine = await getOrInitWebLLMEngine(modelId, (report) => {
@@ -1529,6 +1535,19 @@ export async function callRealLLMInference({
             content: m.content,
           })),
         ];
+
+        interruptOnAbort = () => {
+          try {
+            const interruptible = engine as unknown as { interruptGenerate?: () => void };
+            if (typeof interruptible.interruptGenerate === 'function') {
+              interruptible.interruptGenerate();
+            }
+          } catch (_) {}
+        };
+        signal.addEventListener('abort', interruptOnAbort, { once: true });
+        // A Stop that landed between the aborted-check above and this
+        // registration never fires the event; call directly so prefill stops.
+        if (signal.aborted) interruptOnAbort();
 
         const chunks = await engine.chat.completions.create({
           messages: formattedMessages,
@@ -1726,6 +1745,8 @@ export async function callRealLLMInference({
 
         onStreamChunk(errorDisplay);
         return errorDisplay;
+      } finally {
+        if (interruptOnAbort) signal.removeEventListener('abort', interruptOnAbort);
       }
     }
     // Unreachable: the loop above always returns or throws on its final attempt.
