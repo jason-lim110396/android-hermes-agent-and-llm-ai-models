@@ -8,6 +8,7 @@ import {
   callVisionInference,
   downloadModelWeightsOnly,
   isModelCached,
+  getCachedModelIds,
   deleteModelFromCache,
   generateOnDeviceAIImage,
   getLastImageGenerationMeta,
@@ -699,9 +700,13 @@ export const useAppStore = create<AppStore>((set, get) => {
 
   checkCacheStatus: async () => {
     const updated: Record<string, ModelDownloadState> = { ...get().downloads };
+    // One batched sweep over the whole catalog instead of a per-model probe:
+    // the per-model path boots a throwaway WASM worker for every CPU spec on
+    // every mount and Model Hub open, which costs seconds of startup and
+    // churns worker memory on low-RAM WebViews.
+    const cachedIds = await getCachedModelIds(AVAILABLE_MODELS.map((m) => m.id));
     for (const spec of AVAILABLE_MODELS) {
-      const cached = await isModelCached(spec.id);
-      if (cached) {
+      if (cachedIds.has(spec.id)) {
         updated[spec.id] = {
           modelId: spec.id,
           isDownloading: false,

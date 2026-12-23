@@ -15,6 +15,7 @@ import { getThermalTelemetry } from './utils/thermalGuard';
 import { triggerMemoryCleanupHint } from './utils/memoryGuard';
 import {
   isCpuModelCached,
+  getCachedCpuModelIds,
   downloadCpuModelWeights,
   deleteCpuModelFromCache,
   callCpuLLMInference,
@@ -959,6 +960,48 @@ export async function isModelCached(modelId: string): Promise<boolean> {
     console.warn('Cache check failed:', err);
     return false;
   }
+}
+
+// Batched cache-status sweep for the whole model catalog. checkCacheStatus()
+// runs over every spec on app mount and on every Model Hub open; answering it
+// model by model boots a throwaway WASM worker per CPU spec (23 boots, back to
+// back) and serialises the WebLLM lookups behind them. This answers with one
+// CPU worker boot for all CPU models, one synchronous localStorage read per
+// synthetic model, and the WebLLM lookups in parallel. A failed lookup marks
+// only that model uncached — the same per-model contract isModelCached has.
+export async function getCachedModelIds(modelIds: string[]): Promise<Set<string>> {
+  const cached = new Set<string>();
+  try {
+    const cpuIds: string[] = [];
+    const mlcIds: string[] = [];
+    for (const id of modelIds) {
+      const spec = AVAILABLE_MODELS.find((m) => m.id === id);
+      if (!spec) continue;
+      if (isCpuWasmModel(spec)) cpuIds.push(id);
+      else if (isSyntheticModel(spec)) {
+        if (isSyntheticModelReady(id)) cached.add(id);
+      } else mlcIds.push(id);
+    }
+    if (cpuIds.length > 0) {
+      for (const id of await getCachedCpuModelIds(cpuIds)) cached.add(id);
+    }
+    await Promise.all(
+      mlcIds.map(async (id) => {
+        try {
+          const spec = AVAILABLE_MODELS.find((m) => m.id === id);
+          const targetMlcId = spec?.mlcModelId || id;
+          const { hasModelInCache } = await import('@mlc-ai/web-llm');
+          if (await hasModelInCache(targetMlcId)) cached.add(id);
+        } catch (_) {
+          // Keep the rest of the sweep: one unreachable cache must not throw
+          // away the results already collected for the other models.
+        }
+      })
+    );
+  } catch (err) {
+    console.warn('Cache check failed:', err);
+  }
+  return cached;
 }
 
 export async function deleteModelFromCache(modelId: string): Promise<void> {
