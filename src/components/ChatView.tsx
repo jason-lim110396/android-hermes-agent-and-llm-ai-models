@@ -113,6 +113,19 @@ import {
 // tick or streamed token - only this small bar does.
 const TICK_MS = 1500;
 
+// The steps panel re-renders on every streamed chunk while open, and each
+// render used to re-stringify every step's stable toolCall.arguments. Cache
+// by object identity; WeakMap entries die with the message tree.
+const toolArgsStringCache = new WeakMap<object, string>();
+function formatToolArgs(args: unknown): string {
+  if (args === null || typeof args !== 'object') return JSON.stringify(args);
+  const hit = toolArgsStringCache.get(args);
+  if (hit !== undefined) return hit;
+  const out = JSON.stringify(args);
+  toolArgsStringCache.set(args, out);
+  return out;
+}
+
 const HardwareTickerBar = React.memo(function HardwareTickerBar({
   isGenerating,
   engineLabel,
@@ -3318,7 +3331,7 @@ export default function ChatView() {
                               <div className="bg-zinc-950 p-2 rounded-lg border border-cyan-500/30 text-cyan-300">
                                 <div className="text-[10px] text-zinc-500 font-bold uppercase">⚡ Tool Action Triggered</div>
                                 <div className="font-bold">{step.toolCall.name}</div>
-                                <div className="text-[10px] text-zinc-400">{JSON.stringify(step.toolCall.arguments)}</div>
+                                <div className="text-[10px] text-zinc-400">{formatToolArgs(step.toolCall.arguments)}</div>
                               </div>
                             )}
 
