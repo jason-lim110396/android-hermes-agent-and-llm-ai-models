@@ -2330,6 +2330,10 @@ async function executeHermesAgent(
     : (systemPrompt || model?.systemPromptPreset || 'You are Hermes 3, an expert autonomous agent.');
 
   let agentStreamLastFlush = 0;
+  // Progress ticks (model init, buffer checks) arrive far faster than the UI
+  // can show them; hold them to ~4 updateMsg writes per second, always letting
+  // the final 100% through so the completed state is never stale.
+  let agentProgressLastWriteAt = 0;
   const noticeIdBeforeAgent = get().fallbackNoticeId;
   // Set when a remote endpoint actually answers; the message header is
   // relabeled from it after the turn instead of the send-time selection.
@@ -2367,6 +2371,9 @@ async function executeHermesAgent(
       },
     },
     onProgress: (statusText, pct) => {
+      const now = performance.now();
+      if (pct < 100 && now - agentProgressLastWriteAt < 250) return;
+      agentProgressLastWriteAt = now;
       updateMsg(assistantMsgId, steps, `${visualPrefix}*[Autonomous Agent Reasoning: ${pct}% - ${statusText}]*`, true, set, get, 'agent', sessionId);
     },
     onStreamChunk: (chunkText) => {
@@ -2494,6 +2501,10 @@ async function executeDirectChat(
     : (systemPrompt || model?.systemPromptPreset || 'You are an intelligent, helpful on-device assistant.');
 
   let chatStreamLastFlush = 0;
+  // Same ~250ms hold as the agent path above: model-load progress rewrites
+  // the same status line many times a second, and each write rebuilds the
+  // session tree. 100% always gets through.
+  let chatProgressLastWriteAt = 0;
   const noticeIdBeforeChat = get().fallbackNoticeId;
   // Set when a remote endpoint actually answers; the message header is
   // relabeled from it after the turn instead of the send-time selection.
@@ -2531,6 +2542,9 @@ async function executeDirectChat(
       },
     },
     onProgress: (statusText, pct) => {
+      const now = performance.now();
+      if (pct < 100 && now - chatProgressLastWriteAt < 250) return;
+      chatProgressLastWriteAt = now;
       updateMsg(assistantMsgId, [], `${attachPrefix}*[Loading On-Device Model Weights: ${pct}% - ${statusText}]*`, true, set, get, 'chat', sessionId);
     },
     onStreamChunk: (chunkText, meta) => {
