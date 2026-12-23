@@ -62,6 +62,68 @@ function releaseEngineInitLock(): void {
   if (resolve) resolve();
 }
 
+// Engine-use marker: while a generation owns the live engine, tearing it down
+// (deleting the model, switching to a different model) kills the answer in
+// progress — exit() tears the wasm worker and its memory out from under the
+// decode loop. Teardown paths therefore wait for the use count to reach zero
+// first, bounded so a wedged generation can never make a UI action hang
+// forever. No AbortController here on purpose: cancelling the generation is a
+// separate concern (abortActiveCpuInference owns that).
+let engineUseCount = 0;
+const engineIdleWaiters = new Set<() => void>();
+let pendingEngineExit: Wllama | null = null;
+
+const ENGINE_IDLE_WAIT_MS = 8000;
+
+function acquireEngineUse(): void {
+  engineUseCount += 1;
+}
+
+// If a delete timed out waiting for a generation, the engine exit it skipped
+// runs here instead — at the exact moment the last generation lets go, and
+// always before idle waiters are woken so nobody can be handed an engine that
+// is about to be torn down.
+function settlePendingEngineExit(): void {
+  if (!pendingEngineExit || engineUseCount > 0) return;
+  const inst = pendingEngineExit;
+  pendingEngineExit = null;
+  if (activeWllama === inst) {
+    activeWllama = null;
+    currentLoadedGgufUrl = null;
+  }
+  void safeExitWllama(inst);
+}
+
+function releaseEngineUse(): void {
+  engineUseCount = Math.max(0, engineUseCount - 1);
+  if (engineUseCount > 0) return;
+  settlePendingEngineExit();
+  if (engineIdleWaiters.size > 0) {
+    const waiters = Array.from(engineIdleWaiters);
+    engineIdleWaiters.clear();
+    for (const wake of waiters) wake();
+  }
+}
+
+// Resolves true once no generation owns the engine (immediately if none does),
+// false when the bounded wait expires with one still running.
+function waitForEngineIdle(timeoutMs: number = ENGINE_IDLE_WAIT_MS): Promise<boolean> {
+  if (engineUseCount === 0) return Promise.resolve(true);
+  return new Promise<boolean>((resolve) => {
+    let done = false;
+    const timer = setTimeout(() => settle(false), timeoutMs);
+    const settle = (idle: boolean) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      engineIdleWaiters.delete(onIdle);
+      resolve(idle);
+    };
+    const onIdle = () => settle(true);
+    engineIdleWaiters.add(onIdle);
+  });
+}
+
 let cpuInferenceAborted = false;
 
 // Generation-level cancellation controller for the one in-flight chat
@@ -225,12 +287,31 @@ export async function deleteCpuModelFromCache(modelId: string): Promise<void> {
     const spec = AVAILABLE_MODELS.find((m) => m.id === modelId);
     if (!spec?.ggufUrl) return;
 
-    // Unload active engine if it was this model
+    // Unload active engine if it was this model — but never underneath a
+    // generation that is still using it: wait for the engine-use count to
+    // settle first (bounded), and if it does not settle in time, defer the
+    // exit to the moment the generation finishes instead of killing it.
     if (activeWllama && currentLoadedGgufUrl === spec.ggufUrl) {
       const prev = activeWllama;
-      activeWllama = null;
-      currentLoadedGgufUrl = null;
-      await safeExitWllama(prev);
+      const idle = await waitForEngineIdle();
+      if (idle) {
+        activeWllama = null;
+        currentLoadedGgufUrl = null;
+        await safeExitWllama(prev);
+      } else if (engineUseCount > 0 && activeWllama === prev) {
+        pendingEngineExit = prev;
+        console.warn(
+          `[Hermes CPU] delete of ${modelId}: generation still running, ` +
+            'engine unload deferred until it finishes'
+        );
+      } else {
+        // The generation ended between the wait timing out and here: exit now.
+        if (activeWllama === prev) {
+          activeWllama = null;
+          currentLoadedGgufUrl = null;
+        }
+        await safeExitWllama(prev);
+      }
     }
 
     const { Wllama } = await import('@wllama/wllama/esm/index.js');
@@ -359,16 +440,28 @@ async function getOrInitWllamaEngine(
 
     const { Wllama } = await import('@wllama/wllama/esm/index.js');
 
-    // Fully exit and release previous engine and memory first. Bounded: this
-    // runs while the engine init lock is held, so an exit() that never settles
-    // (wedged worker after a stall) would deadlock every later model load —
-    // safeExitWllama caps the wait and the instance is discarded regardless.
+    // Fully exit and release previous engine and memory first — but only once
+    // no generation still owns it. A chat generating on the previous model
+    // would otherwise have its wasm worker torn down mid-decode. The wait is
+    // bounded: if it expires, the model switch is refused rather than killing
+    // a healthy reply in progress. The exit itself is bounded too (this runs
+    // while the engine init lock is held, so a stuck worker must not hold it).
     if (activeWllama) {
+      const idle = await waitForEngineIdle();
+      if (!idle) {
+        throw new Error(
+          'Another reply is still generating on the current model. ' +
+            'Wait for it to finish, then send this message again.'
+        );
+      }
       const prev = activeWllama;
-      activeWllama = null;
-      currentLoadedGgufUrl = null;
-      await safeExitWllama(prev);
-      await new Promise((r) => setTimeout(r, 60));
+      if (prev) {
+        if (pendingEngineExit === prev) pendingEngineExit = null;
+        activeWllama = null;
+        currentLoadedGgufUrl = null;
+        await safeExitWllama(prev);
+        await new Promise((r) => setTimeout(r, 60));
+      }
     }
 
     const wasmUrl = getWllamaWasmUrl();
@@ -632,6 +725,11 @@ export async function callCpuLLMInference({
   activeGenerationController = generationAbort;
   let stallTriggered = false;
   let stallTimer: ReturnType<typeof setTimeout> | null = null;
+  // Set only once the engine is actually in hand (after getOrInitWllamaEngine
+  // returns): the marker must not count this call itself while it is still
+  // waiting inside the init path for the previous generation to finish, or the
+  // wait would be waiting on its own release.
+  let engineUseHeld = false;
 
   // Armed once generation starts and re-armed on every received chunk, so the
   // clock always measures "time since the model last produced something".
@@ -677,6 +775,11 @@ export async function callCpuLLMInference({
     });
 
     if (cpuInferenceAborted) throw new Error('Task stopped by user');
+
+    // From here until the finally below, this generation owns the engine:
+    // deletes and model switches must settle before they may exit() it.
+    acquireEngineUse();
+    engineUseHeld = true;
 
     // Customize system prompt with each model's primary specialty
     let effectiveSystemPrompt = systemPrompt;
@@ -806,5 +909,9 @@ export async function callCpuLLMInference({
     if (stallTimer) clearTimeout(stallTimer);
     if (signal) signal.removeEventListener('abort', relayExternalAbort);
     if (activeGenerationController === generationAbort) activeGenerationController = null;
+    // Release last: wake any delete/model-switch waiting on the engine only
+    // after this call has fully let go of it (this also settles a deferred
+    // engine exit before those waiters run).
+    if (engineUseHeld) releaseEngineUse();
   }
 }
