@@ -242,25 +242,47 @@ async function streamChatCompletion(
 
   try {
     const isOpnRouter = candidate.endpoint.toLowerCase().includes('openrouter.ai');
-    const res = await fetch(url, {
-      method: 'POST',
-      signal: requestController.signal,
-      headers: {
-        'Content-Type': 'application/json',
-        ...(candidate.apiKey ? { Authorization: `Bearer ${candidate.apiKey}` } : {}),
-        ...(isOpnRouter ? {
-          'HTTP-Referer': 'https://github.com/jason-lim110396/android-hermes-agent-and-llm-ai-models',
-          'X-Title': 'Android Hermes AI',
-        } : {}),
-      },
-      body: JSON.stringify({
+    const buildBody = (includeUsage: boolean) =>
+      JSON.stringify({
         model: candidate.model,
         messages: [{ role: 'system', content: payload.systemPrompt }, ...payload.messages],
         temperature: payload.temperature,
         max_tokens: payload.maxTokens,
         stream: true,
-      }),
-    });
+        // Ask for the final `usage` chunk so token accounting (and the live
+        // TPS math fed by the usage reader) uses real numbers instead of
+        // estimates. A few strict OpenAI-compatible servers reject the
+        // stream_options field itself with a 400, so a 400 on this first
+        // attempt is retried exactly once without it (below) before the
+        // error is surfaced — never in a loop, so a genuine 400 (bad model,
+        // bad key) costs at most one extra request.
+        ...(includeUsage ? { stream_options: { include_usage: true } } : {}),
+      });
+    const fetchOnce = (includeUsage: boolean) =>
+      fetch(url, {
+        method: 'POST',
+        signal: requestController.signal,
+        headers: {
+          'Content-Type': 'application/json',
+          ...(candidate.apiKey ? { Authorization: `Bearer ${candidate.apiKey}` } : {}),
+          ...(isOpnRouter ? {
+            'HTTP-Referer': 'https://github.com/jason-lim110396/android-hermes-agent-and-llm-ai-models',
+            'X-Title': 'Android Hermes AI',
+          } : {}),
+        },
+        body: buildBody(includeUsage),
+      });
+
+    let res = await fetchOnce(true);
+    if (!res.ok && res.status === 400) {
+      // Drain the rejected response so its connection is not left hanging,
+      // re-arm the first-byte window for the retry, and keep the SECOND
+      // response as authoritative: its error detail is what reflects what
+      // this endpoint actually accepts.
+      try { await res.text(); } catch (_) {}
+      if (!timedOut && !signal.aborted) armTimer(FIRST_BYTE_TIMEOUT_MS);
+      res = await fetchOnce(false);
+    }
 
     if (!res.ok) {
       // Read the body so a quota message is not mistaken for a network error.
