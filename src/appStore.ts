@@ -699,20 +699,39 @@ export const useAppStore = create<AppStore>((set, get) => {
 
   checkCacheStatus: async () => {
     const updated: Record<string, ModelDownloadState> = { ...get().downloads };
-    for (const spec of AVAILABLE_MODELS) {
-      const cached = await isModelCached(spec.id);
-      if (cached) {
-        updated[spec.id] = {
-          modelId: spec.id,
-          isDownloading: false,
-          progressPct: 100,
-          downloadedMB: spec.sizeMB,
-          totalMB: spec.sizeMB,
-          speedMBs: 0,
-          isReady: true,
-        };
+    // Each isModelCached() call spins up (at least for the CPU models) a
+    // throwaway Wllama worker + WASM runtime, so the old strictly-sequential
+    // loop paid N worker lifetimes back-to-back: seconds of wall-clock every
+    // time the app mounted or the Model Hub opened, with each idle worker
+    // also competing for CPU against a generation that may be streaming.
+    // A small bounded pool keeps the wall-clock down without a worker
+    // stampede — running all checks at once would spike RAM and steal every
+    // core mid-answer. Four is a reasoned compromise, not benchmarked.
+    const CACHE_CHECK_CONCURRENCY = 4;
+    const specs = AVAILABLE_MODELS;
+    let nextIndex = 0;
+    const runChecks = async (): Promise<void> => {
+      while (nextIndex < specs.length) {
+        const spec = specs[nextIndex++];
+        // isModelCached never rejects (it logs and returns false), so a
+        // failed check simply leaves this model's entry untouched.
+        const cached = await isModelCached(spec.id);
+        if (cached) {
+          updated[spec.id] = {
+            modelId: spec.id,
+            isDownloading: false,
+            progressPct: 100,
+            downloadedMB: spec.sizeMB,
+            totalMB: spec.sizeMB,
+            speedMBs: 0,
+            isReady: true,
+          };
+        }
       }
-    }
+    };
+    await Promise.all(
+      Array.from({ length: Math.min(CACHE_CHECK_CONCURRENCY, specs.length) }, runChecks)
+    );
     // If the currently selected model is NOT downloaded/ready, but another downloaded model is ready,
     // and the user has saved a preference or has a downloaded model, ensure we honor the user's ready model.
     const currentSelected = get().selectedModelId;
@@ -725,6 +744,8 @@ export const useAppStore = create<AppStore>((set, get) => {
         }
       } catch (_) {}
     }
+    // Single write for the whole sweep: subscribers see one consistent
+    // snapshot instead of one re-render per model.
     set({ downloads: updated, selectedModelId: nextSelected });
   },
 
