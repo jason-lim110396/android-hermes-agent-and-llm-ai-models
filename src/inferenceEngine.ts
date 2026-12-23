@@ -820,6 +820,11 @@ async function executeRemoteFallbackChain(
 // Global Singleton WebLLM Engine
 let activeMLCEngine: MLCEngine | null = null;
 let currentLoadedModelId: string | null = null;
+// True while a WebLLM text stream is using the engine's GPU buffers.
+// downloadModelWeightsOnly polls this before unloading a different model's
+// engine, so a mid-reply swap cannot yank the buffers out from under a live
+// generation. Set just before create(), cleared on every stream exit path.
+let webllmGenerationActive = false;
 
 // Mutex: prevents concurrent engine init/unload races that cause GPUBuffer mapAsync crashes
 //
@@ -978,8 +983,19 @@ export async function downloadModelWeightsOnly(
 
     const { CreateMLCEngine } = await import('@mlc-ai/web-llm');
 
-    // Unload existing engine before downloading a different model's weights
+    // Unload existing engine before downloading a different model's weights -
+    // but never while a reply is streaming through it: unmapping the GPU
+    // buffers mid-generation kills the stream. Poll the generation flag first
+    // (bounded so a wedged stream cannot block downloads forever). The stream
+    // loop never holds the init lock, so waiting here cannot deadlock it.
     if (activeMLCEngine) {
+      const genDeadline = Date.now() + 120000;
+      while (webllmGenerationActive && Date.now() < genDeadline) {
+        await new Promise((r) => setTimeout(r, 250));
+      }
+      if (webllmGenerationActive) {
+        throw new Error('The on-device model is still generating. Let the current reply finish, then start the download again.');
+      }
       const prevEngine = activeMLCEngine;
       activeMLCEngine = null;
       currentLoadedModelId = null;
@@ -1556,6 +1572,10 @@ export async function callRealLLMInference({
         // registration never fires the event; call directly so prefill stops.
         if (signal.aborted) interruptOnAbort();
 
+        // From here the stream owns the engine's GPU buffers; a download that
+        // wants a different model must wait until this generation exits
+        // (cleared in the stream's finally and in the attempt's catch).
+        webllmGenerationActive = true;
         const chunks = await engine.chat.completions.create({
           messages: formattedMessages,
           temperature,
@@ -1672,6 +1692,7 @@ export async function callRealLLMInference({
           throw stallErr;
         } finally {
           clearStallWatchdog();
+          webllmGenerationActive = false;
         }
 
         if (remoteExhaustedReason) {
@@ -1687,6 +1708,9 @@ export async function callRealLLMInference({
         }
         return fullGenerated;
       } catch (webllmError: unknown) {
+        // create() failed or a throw escaped the stream block: the stream is
+        // over either way, so downloads may proceed again.
+        webllmGenerationActive = false;
         if (signal.aborted) throw webllmError;
         console.error(`WebGPU on-device inference error (attempt ${attempt}/${MAX_ATTEMPTS}):`, webllmError);
 
