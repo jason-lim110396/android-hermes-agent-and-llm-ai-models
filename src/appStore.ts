@@ -834,28 +834,72 @@ export const useAppStore = create<AppStore>((set, get) => {
         },
       }));
 
+      // Progress-report throttle state for the download below (declared here
+      // so the catch path can cancel a pending write too).
+      const PROGRESS_WRITE_INTERVAL_MS = 250;
+      let lastProgressWriteAt = 0;
+      let pendingProgress: { pct: number; dlMB: number } | null = null;
+      let progressFlushTimer: ReturnType<typeof setTimeout> | null = null;
+      const writeProgress = (pct: number, dlMB: number) => {
+        set((state) => ({
+          downloads: {
+            ...state.downloads,
+            [modelId]: {
+              modelId,
+              isDownloading: true,
+              progressPct: pct,
+              downloadedMB: dlMB,
+              totalMB: spec.sizeMB,
+              speedMBs: 0,
+              isReady: false,
+            },
+          },
+        }));
+      };
+      // Drop any write still pending so it can never land after (and
+      // overwrite) the terminal 100% or error state written below.
+      const stopProgressThrottle = () => {
+        if (progressFlushTimer) clearTimeout(progressFlushTimer);
+        progressFlushTimer = null;
+        pendingProgress = null;
+      };
+
       try {
         // Trigger real WebLLM download: caches weights without occupying the GPU engine
+        //
+        // Progress reports arrive per network chunk — far faster than the eye
+        // or the store needs. Writing state on every report re-renders the
+        // Model Hub dozens of times per second: main-thread work that
+        // competes with a chat generation streaming at the same time. Throttle
+        // the writes to ~4/s (trailing edge, latest report wins). The final
+        // 100% is never throttled — the unthrottled set() below is always the
+        // last write for this download.
         await downloadModelWeightsOnly(modelId, (report) => {
           const pct = Math.min(99, Math.max(1, Math.round(report.progress * 100)));
           const dlMB = Math.round((pct / 100) * spec.sizeMB);
-          set((state) => ({
-            downloads: {
-              ...state.downloads,
-              [modelId]: {
-                modelId,
-                isDownloading: true,
-                progressPct: pct,
-                downloadedMB: dlMB,
-                totalMB: spec.sizeMB,
-                speedMBs: 0,
-                isReady: false,
-              },
-            },
-          }));
+          const now = Date.now();
+          if (now - lastProgressWriteAt >= PROGRESS_WRITE_INTERVAL_MS) {
+            lastProgressWriteAt = now;
+            pendingProgress = null;
+            writeProgress(pct, dlMB);
+          } else {
+            pendingProgress = { pct, dlMB };
+            if (!progressFlushTimer) {
+              progressFlushTimer = setTimeout(() => {
+                progressFlushTimer = null;
+                if (pendingProgress) {
+                  const { pct: p, dlMB: d } = pendingProgress;
+                  pendingProgress = null;
+                  lastProgressWriteAt = Date.now();
+                  writeProgress(p, d);
+                }
+              }, PROGRESS_WRITE_INTERVAL_MS - (now - lastProgressWriteAt));
+            }
+          }
         });
+        stopProgressThrottle();
 
-        // Once loaded/cached successfully
+        // Once loaded/cached successfully — always written, never throttled.
         set((state) => ({
           downloads: {
             ...state.downloads,
@@ -871,6 +915,8 @@ export const useAppStore = create<AppStore>((set, get) => {
           },
         }));
       } catch (err: unknown) {
+        // Cancel any throttled write before the error state lands below.
+        stopProgressThrottle();
         console.error(`WebLLM real weight download failed for ${modelId}:`, err);
         // Clear any pending download intervals
         if (activeDownloadIntervals.has(modelId)) {
