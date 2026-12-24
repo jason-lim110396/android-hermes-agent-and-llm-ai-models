@@ -64,6 +64,13 @@ import {
   CHAT_FONT_SIZE_OPTIONS,
   type ChatFontSize,
 } from '@/utils/fontSettings';
+import {
+  getStoredTheme,
+  getStoredHighContrast,
+  setStoredTheme,
+  setStoredHighContrast,
+  applyHighContrast,
+} from '@/utils/appearance';
 import { useAppStore } from '@/appStore';
 import {
   FREE_FALLBACK_PRESETS,
@@ -309,33 +316,20 @@ export default function SettingsView() {
     refreshStorage();
   }, []);
 
-  // Mobile Theme & Battery Saver State
-  const [activeTheme, setActiveTheme] = useState<string>(() => {
-    if (typeof window !== 'undefined') {
-      return window.localStorage.getItem('hermes_app_theme') || 'cyber-dark';
-    }
-    return 'cyber-dark';
-  });
-  const [highContrastMode, setHighContrastMode] = useState<boolean>(() => {
-    if (typeof window !== 'undefined') {
-      return window.localStorage.getItem('hermes_high_contrast') === 'true';
-    }
-    return false;
-  });
+  // Mobile Theme & Battery Saver State. Both values live in the shared
+  // appearance module so the boot-time restore (page.tsx) and this screen
+  // read and write exactly the same storage keys.
+  const [activeTheme, setActiveTheme] = useState<string>(() => getStoredTheme());
+  const [highContrastMode, setHighContrastMode] = useState<boolean>(() => getStoredHighContrast());
 
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      document.documentElement.classList.toggle('high-contrast-mode', highContrastMode);
-    }
+    applyHighContrast(highContrastMode);
   }, [highContrastMode]);
 
   const handleToggleHighContrast = () => {
     const next = !highContrastMode;
     setHighContrastMode(next);
-    if (typeof window !== 'undefined') {
-      window.localStorage.setItem('hermes_high_contrast', String(next));
-      if (typeof document !== 'undefined') document.documentElement.classList.toggle('high-contrast-mode', next);
-    }
+    setStoredHighContrast(next);
     triggerHaptic(20);
   };
   const [wakeLockEnabled, setWakeLockEnabled] = useState<boolean>(() => getWakeLockUserPreference());
@@ -355,10 +349,7 @@ export default function SettingsView() {
 
   const handleSelectTheme = (themeId: string) => {
     setActiveTheme(themeId);
-    if (typeof window !== 'undefined') {
-      window.localStorage.setItem('hermes_app_theme', themeId);
-      if (typeof document !== 'undefined') document.documentElement.setAttribute('data-theme', themeId);
-    }
+    setStoredTheme(themeId);
     triggerHaptic(25);
   };
 

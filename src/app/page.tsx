@@ -21,6 +21,7 @@ import { holdWakeLock, releaseWakeLock } from '@/utils/wakeLock';
 import { initAndroidBackButton, pushBackHandler } from '@/utils/backButton';
 import { startVisibleInterval } from '@/utils/visibleInterval';
 import { consumePendingSharedText, consumePendingShareNotice, consumePendingSharedImage, startShareNoticeListener, startShareTargetListener, startShareImageListener, type SharedImagePayload } from '@/utils/shareTarget';
+import { applyStoredAppearance } from '@/utils/appearance';
 import { startProactiveMemoryWatcher } from '@/utils/memoryGuard';
 import { notifyWebViewReady } from '@/utils/bootSplash';
 import { disarmBootWatchdog } from '@/utils/bootWatchdog';
@@ -143,6 +144,10 @@ export default function Home() {
     // Saved model/mode are applied only now, so the first client paint matches
     // the prerendered HTML. Reading them during render caused React #418.
     hydratePersistedPreferences();
+    // Same rule for appearance: theme and high contrast are stored by the
+    // Settings tab, which may never open on this launch, so re-apply them here
+    // or a restart silently reverts to the prerendered default.
+    applyStoredAppearance();
     // Best-effort boot smoke checks: record WebGPU / IndexedDB / Network
     // readiness so a degraded cold start can be explained instead of silent.
     void runStartupSmokeChecks();
