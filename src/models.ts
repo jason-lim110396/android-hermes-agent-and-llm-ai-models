@@ -647,14 +647,18 @@ export const AVAILABLE_MODELS: ModelSpec[] = [
   },
   {
     id: 'smollm-360m-cpu',
-    ggufUrl: 'https://huggingface.co/HuggingFaceTB/SmolLM-360M-Instruct-GGUF/resolve/main/SmolLM-360M-Instruct-Q4_K_M.gguf',
+    // The original HuggingFaceTB GGUF repo no longer exists (its resolve URL
+    // answers 401 for every file, so the download always failed). This is the
+    // same base model, static-quantized to Q4_K_M by mradermacher; the file is
+    // 270,590,880 bytes, so the declared size and tagline follow it.
+    ggufUrl: 'https://huggingface.co/mradermacher/SmolLM-360M-Instruct-GGUF/resolve/main/SmolLM-360M-Instruct.Q4_K_M.gguf',
     name: 'SmolLM 360M (Ultra-Tiny Chat)',
     category: 'text',
     family: 'chat',
     purposeTitle: 'Ultra-Fast Chat',
     purposeIcon: 'chat',
-    tagline: 'Ultra-tiny 360M chat model for instant on-device replies (220MB)',
-    sizeMB: 220,
+    tagline: 'Ultra-tiny 360M chat model for instant on-device replies (258MB)',
+    sizeMB: 258,
     parameters: '0.36B',
     quantization: 'Q4_K_M (GGUF)',
     contextWindow: 2048,
