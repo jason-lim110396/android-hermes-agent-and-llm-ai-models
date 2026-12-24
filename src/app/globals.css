@@ -79,6 +79,63 @@ body {
   background-color: #000000 !important;
 }
 
+/* Solar Amber and Matrix Green were selectable in Settings but had no rules
+   at all, so picking them only moved the selection ring - the UI stayed
+   pixel-identical to the default. The whole app is built from the zinc and
+   neutral ramps (bg-zinc-950 page, bg-zinc-900 cards, bg-zinc-800 controls,
+   border-zinc-800 dividers, text-zinc-400 secondary copy), and Tailwind v4
+   resolves every one of those utilities through --color-zinc-* /
+   --color-neutral-*, so re-declaring the ramp under [data-theme] retints the
+   entire interface in one place. Solid utilities read the variable directly;
+   the alpha variants reach it through the color-mix() branch Chromium and the
+   Android WebView take, so both theme identically.
+
+   Every step keeps the original lightness ordering (and roughly the original
+   luminance), so no text-on-surface contrast pair gets weaker than it was. */
+[data-theme="solar-amber"] {
+  --color-zinc-950: #0a0705;
+  --color-zinc-900: #191309;
+  --color-zinc-800: #2a2114;
+  --color-zinc-700: #423524;
+  --color-zinc-600: #5c4d35;
+  --color-zinc-500: #807053;
+  --color-zinc-400: #a89b84;
+  --color-zinc-300: #dbd2c0;
+  --color-zinc-200: #eae4d8;
+  --color-zinc-100: #f6f2ea;
+  --color-neutral-950: #0b0704;
+  --color-neutral-900: #191308;
+  --color-neutral-800: #292013;
+  --color-neutral-700: #413423;
+  --color-neutral-500: #7e6e51;
+  --color-neutral-400: #a89b85;
+  --color-neutral-300: #dad1bf;
+  --color-neutral-200: #e9e3d7;
+  --color-neutral-100: #f5f1e9;
+}
+
+[data-theme="matrix-emerald"] {
+  --color-zinc-950: #04100a;
+  --color-zinc-900: #0a1b12;
+  --color-zinc-800: #132f1f;
+  --color-zinc-700: #21452e;
+  --color-zinc-600: #2e5a3d;
+  --color-zinc-500: #528566;
+  --color-zinc-400: #7fa893;
+  --color-zinc-300: #b8d0c3;
+  --color-zinc-200: #dbe9e1;
+  --color-zinc-100: #edf4f0;
+  --color-neutral-950: #05100b;
+  --color-neutral-900: #0a1a11;
+  --color-neutral-800: #132d1e;
+  --color-neutral-700: #20422c;
+  --color-neutral-500: #528566;
+  --color-neutral-400: #7da691;
+  --color-neutral-300: #b6cec1;
+  --color-neutral-200: #d9e8e0;
+  --color-neutral-100: #ecf4ef;
+}
+
 html.high-contrast-mode {
   --contrast-border: rgba(255, 255, 255, 0.4);
 }
