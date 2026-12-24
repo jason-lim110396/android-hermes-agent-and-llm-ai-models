@@ -1,7 +1,7 @@
 'use client';
 
 import { triggerHaptic } from '@/utils/haptics';
-import { navigatorExtras } from '@/utils/browserGlobals';
+import { navigatorExtras, type BatteryManagerLike } from '@/utils/browserGlobals';
 import React, { useState, useEffect } from 'react';
 import {
   Cpu,
@@ -449,23 +449,49 @@ export default function DeviceDiagnostics() {
 
   // Read battery if supported
   useEffect(() => {
+    // The panel unmounts on every tab switch, but getBattery() resolves
+    // asynchronously: the old anonymous listeners were never removed, so each
+    // visit leaked two battery listeners that kept calling setState on an
+    // unmounted component for the rest of the session.
+    let cancelled = false;
+    let batteryTarget: BatteryManagerLike | null = null;
+
+    const handleLevelChange = () => {
+      if (cancelled || !batteryTarget) return;
+      setBatteryLevel(Math.round(batteryTarget.level * 100));
+    };
+    const handleChargingChange = () => {
+      if (cancelled || !batteryTarget) return;
+      setIsCharging(batteryTarget.charging);
+    };
+
     if (typeof navigator !== 'undefined' && 'getBattery' in navigator) {
       navigatorExtras().getBattery!().then((battery) => {
+        // Closed before the promise resolved: attach nothing, leak nothing.
+        if (cancelled) return;
+        batteryTarget = battery;
         setBatteryLevel(Math.round(battery.level * 100));
         setIsCharging(battery.charging);
 
-        battery.addEventListener?.('levelchange', () => {
-          setBatteryLevel(Math.round(battery.level * 100));
-        });
-        battery.addEventListener?.('chargingchange', () => {
-          setIsCharging(battery.charging);
-        });
+        battery.addEventListener?.('levelchange', handleLevelChange);
+        battery.addEventListener?.('chargingchange', handleChargingChange);
       }).catch(() => {
         // Battery status API not permitted or available
       });
     }
 
-    getStorageQuotaReport().then(setStorageReport).catch(() => {});
+    getStorageQuotaReport().then((report) => {
+      if (!cancelled) setStorageReport(report);
+    }).catch(() => {});
+
+    return () => {
+      cancelled = true;
+      if (batteryTarget) {
+        batteryTarget.removeEventListener?.('levelchange', handleLevelChange);
+        batteryTarget.removeEventListener?.('chargingchange', handleChargingChange);
+        batteryTarget = null;
+      }
+    };
   }, []);
 
   const handleRequestPersistence = async () => {

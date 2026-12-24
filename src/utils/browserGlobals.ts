@@ -16,6 +16,7 @@ export interface BatteryManagerLike {
   level: number;
   charging: boolean;
   addEventListener?: (type: string, listener: () => void) => void;
+  removeEventListener?: (type: string, listener: () => void) => void;
 }
 
 export interface NavigatorWithExtras {
