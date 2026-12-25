@@ -82,6 +82,14 @@
          why camera capture, GPS fixes and haptic feedback worked in desktop
          browsers but silently failed on the installed APK. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Screen Wake Lock (navigator.wakeLock): the app holds it during
+         inference, voice and model downloads so the screen cannot dim and
+         suspend the WebView's JS timers. Chromium's Android wake-lock code
+         checks this permission before acquiring and simply logs and gives up
+         when it is missing, so without it the feature detected fine, reported
+         "active" nowhere, and never kept a screen awake on the installed APK.
+         It is a normal install-time permission: no prompt, no runtime ask. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.CAMERA" />
