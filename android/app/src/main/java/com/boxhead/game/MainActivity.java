@@ -248,12 +248,20 @@ public class MainActivity extends BridgeActivity {
          * the document finally carries Document-Isolation-Policy and the page
          * gains SharedArrayBuffer. The flag makes this one-shot: a WebView
          * that ignores the allowlist API simply keeps today's behaviour.
+         *
+         * evaluateJavascript hands the callback the JSON encoding of the
+         * script's result, so the script must yield the boolean itself. The
+         * old String(window.crossOriginIsolated) evaluated to the JS string
+         * "true", which arrives as the 7-character Java "\"true\"" and never
+         * equals "true": the guard read "not isolated" on every launch and
+         * each cold start paid a full extra document load even when the page
+         * was already isolated.
          */
         private void recheckIsolation(WebView view) {
             if (isolationRecheckDone) return;
             isolationRecheckDone = true;
             try {
-                view.evaluateJavascript("String(window.crossOriginIsolated)", value -> {
+                view.evaluateJavascript("window.crossOriginIsolated", value -> {
                     if (!"true".equals(value)) {
                         Log.i("HermesPerf", "first load not isolated, reloading with headers");
                         view.post(view::reload);
