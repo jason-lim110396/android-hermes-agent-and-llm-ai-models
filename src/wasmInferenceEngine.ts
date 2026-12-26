@@ -219,6 +219,35 @@ export async function isCpuModelCached(modelId: string): Promise<boolean> {
   }
 }
 
+/**
+ * Bytes of this model already sitting in the browser's OPFS cache, or 0 when
+ * nothing is stored. Used to reseed the download progress bar on a retry so a
+ * transfer dropped at 80% on a spotty mobile network doesn't restart from 0.
+ * Never throws: a missing cache backend just means "start from zero".
+ */
+export async function getCachedModelBytes(modelId: string): Promise<number> {
+  try {
+    const spec = AVAILABLE_MODELS.find((m) => m.id === modelId);
+    if (!spec?.ggufUrl) return 0;
+    const { Wllama } = await import('@wllama/wllama/esm/index.js');
+    const tempWllama = new Wllama({ default: getWllamaWasmUrl() });
+    try {
+      const models = await tempWllama.modelManager.getModels();
+      const found = models.find((m) => m.url === spec.ggufUrl);
+      if (!found) return 0;
+      const name = found.files?.[0]?.name;
+      if (!name) return 0;
+      const size = await tempWllama.cacheManager.getSize(name);
+      return size >= 0 ? size : 0;
+    } finally {
+      await safeExitWllama(tempWllama);
+    }
+  } catch (err) {
+    console.warn('CPU (WASM) cached-bytes check failed:', err);
+    return 0;
+  }
+}
+
 let cpuDownloadAborted = false;
 
 // Overall wall-clock deadline: a stalled multi-GB CPU weight download must
@@ -237,6 +266,11 @@ export async function downloadCpuModelWeights(
   cpuDownloadAborted = false;
   const spec = AVAILABLE_MODELS.find((m) => m.id === modelId);
   if (!spec?.ggufUrl) throw new Error(`No GGUF URL configured for model "${modelId}"`);
+
+  // Bytes already sitting in the OPFS cache from an interrupted earlier
+  // attempt; seeding progress from it keeps the bar honest on retry instead of
+  // snapping back to 0.
+  const cachedBytes = await getCachedModelBytes(modelId);
 
   const { Wllama } = await import('@wllama/wllama/esm/index.js');
   const wasmUrl = getWllamaWasmUrl();
@@ -259,7 +293,11 @@ export async function downloadCpuModelWeights(
               throw new Error('Download stopped by user');
             }
             if (onProgress && total > 0) {
-              onProgress({ progress: loaded / total, timeElapsed: 0, text: `Downloading ${spec.name} (CPU weights)...` });
+              // Report cumulative progress: bytes already in cache plus what
+              // this attempt transfers, so a retry doesn't snap the bar back
+              // to 0.
+              const pct = Math.min(1, (cachedBytes + loaded) / total);
+              onProgress({ progress: pct, timeElapsed: 0, text: `Downloading ${spec.name} (CPU weights)...` });
             }
           },
         }
