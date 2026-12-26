@@ -100,6 +100,7 @@ export interface ModelDownloadState {
   modelId: string;
   isDownloading: boolean;
   isQueued?: boolean;
+  isPaused?: boolean;
   progressPct: number;
   downloadedMB: number;
   totalMB: number;
@@ -2822,7 +2823,48 @@ if (typeof window !== 'undefined') {
   if (typeof window !== 'undefined') window.addEventListener('online', syncNetworkQuality);
   if (typeof window !== 'undefined') window.addEventListener('offline', syncNetworkQuality);
   if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => {
-    useAppStore.setState({ isAppVisible: document.visibilityState === 'visible' });
+    const visible = document.visibilityState === 'visible';
+    useAppStore.setState({ isAppVisible: visible });
+
+    // Pause an active model download when the app is backgrounded so it stops
+    // burning cellular data, and resume it when the user returns. Partial
+    // weights already in the OPFS cache are kept (the aborted transfer is not
+    // treated as a failure), so the resumed download picks up from its real
+    // progress instead of restarting from 0.
+    const downloads = useAppStore.getState().downloads;
+    if (visible) {
+      const paused = Object.values(downloads).find((d) => d.isPaused);
+      if (paused) {
+        useAppStore.setState((state) => ({
+          downloads: {
+            ...state.downloads,
+            [paused.modelId]: { ...state.downloads[paused.modelId], isPaused: false },
+          },
+        }));
+        void useAppStore.getState().startDownloadModel(paused.modelId);
+      }
+      return;
+    }
+    const active = Object.values(downloads).find(
+      (d) => d.isDownloading && !d.isQueued && !d.isPaused
+    );
+    if (!active) return;
+    abortActiveCpuDownloads();
+    if (activeDownloadIntervals.has(active.modelId)) {
+      clearInterval(activeDownloadIntervals.get(active.modelId)!);
+      activeDownloadIntervals.delete(active.modelId);
+    }
+    const cur = downloads[active.modelId];
+    if (cur) {
+      useAppStore.setState((state) => ({
+        downloads: {
+          ...state.downloads,
+          [active.modelId]: { ...cur, isDownloading: false, isPaused: true },
+        },
+      }));
+    }
+    modelDownloadsInFlight.delete(active.modelId);
+    if (activeDownloadCount > 0) activeDownloadCount--;
   });
   const conn = (navigator as NavigatorWithConnection).connection;
   if (conn && typeof conn.addEventListener === 'function') conn.addEventListener('change', syncNetworkQuality);
