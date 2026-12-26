@@ -7,6 +7,7 @@
 // 4. Acoustic Web Audio fallback is used when no synthesis is available or when speech errors.
 
 import { Capacitor, registerPlugin } from '@capacitor/core';
+import { readSelectedVoiceName } from './ttsVoices';
 
 type UtteranceConstructor = typeof SpeechSynthesisUtterance;
 
@@ -53,14 +54,24 @@ if (typeof window !== 'undefined') {
 
 export interface HermesTTSPlugin {
   isAvailable(): Promise<{ available: boolean; initializing?: boolean; reason?: string }>;
-  speak(options: { text: string; rate?: number; pitch?: number; lang?: string }): Promise<{
+  speak(options: {
+    text: string;
+    rate?: number;
+    pitch?: number;
+    lang?: string;
+    /** Name of an installed voice to speak with; empty/omitted = engine default. */
+    voice?: string;
+  }): Promise<{
     success: boolean;
     utteranceId?: string;
     reason?: string;
     languageFallback?: boolean;
     lang?: string;
+    /** Voice that actually played, when a requested one was applied. */
+    voice?: string;
   }>;
   stop(): Promise<{ stopped: boolean }>;
+  listVoices?(): Promise<{ available: boolean; voices?: unknown[]; reason?: string }>;
   /** Native progress events; ttsEnd/ttsError let the guard stop early. */
   addListener?: (
     event: 'ttsStart' | 'ttsEnd' | 'ttsError',
@@ -239,7 +250,7 @@ export function isSpeakingActive(): boolean {
 export function speakGuarded(
   utterance: SpeechSynthesisUtterance | null,
   fallbackText?: string,
-  options?: { rate?: number; pitch?: number; lang?: string }
+  options?: { rate?: number; pitch?: number; lang?: string; voice?: string }
 ): boolean {
   const textToSpeak = utterance?.text || fallbackText || '';
   if (!textToSpeak.trim()) return false;
@@ -259,9 +270,12 @@ export function speakGuarded(
       const rate = options?.rate ?? (utterance?.rate || 1.0);
       const pitch = options?.pitch ?? (utterance?.pitch || 1.0);
       const lang = options?.lang ?? (utterance?.lang || 'en-US');
+      // One stored selection covers every speak path: chat, the voice call
+      // sheet and the studio preview all end up here.
+      const voice = options?.voice ?? readSelectedVoiceName();
 
       nativeTTS
-        .speak({ text: textToSpeak, rate, pitch, lang })
+        .speak({ text: textToSpeak, rate, pitch, lang, ...(voice ? { voice } : {}) })
         .then((result) => {
           // A Stop (or closing the sheet) bumps the session while the engine
           // was still binding; the failure that arrives afterwards must stay
@@ -308,6 +322,22 @@ export function speakGuarded(
     utterance
   ) {
     if (!utterance.lang) utterance.lang = options?.lang || 'en-US';
+    // Callers that do not choose a voice themselves (the studio preview, the
+    // voice call sheet) still honour the stored selection, matched by name or
+    // by the browser's own voice URI.
+    if (!utterance.voice) {
+      const wanted = options?.voice ?? readSelectedVoiceName();
+      if (wanted) {
+        try {
+          const installed = window.speechSynthesis.getVoices();
+          const match = installed.find((v) => v.name === wanted || v.voiceURI === wanted);
+          if (match) {
+            utterance.voice = match;
+            if (match.lang) utterance.lang = match.lang;
+          }
+        } catch (_) {}
+      }
+    }
     if (utterance.volume === undefined || utterance.volume === null || utterance.volume <= 0) {
       utterance.volume = 1.0;
     }

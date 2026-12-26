@@ -6,8 +6,10 @@ import android.os.Handler;
 import android.os.Looper;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
+import android.speech.tts.Voice;
 import android.util.Log;
 
+import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -17,6 +19,7 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 /**
  * Native TextToSpeech plugin for Android.
@@ -57,6 +60,8 @@ public class HermesTTS extends Plugin implements TextToSpeech.OnInitListener {
     private long lastInitAttempt = 0L;
     private Handler handler;
     private Runnable initTimeout;
+    /** A listVoices() call still waiting for the lazily bound engine. */
+    private PluginCall pendingVoicesCall = null;
 
     private static final class PendingSpeech {
         final PluginCall call;
@@ -64,13 +69,16 @@ public class HermesTTS extends Plugin implements TextToSpeech.OnInitListener {
         final float rate;
         final float pitch;
         final String lang;
+        /** Installed voice the caller asked for; empty means "engine default". */
+        final String voice;
 
-        PendingSpeech(PluginCall call, String text, float rate, float pitch, String lang) {
+        PendingSpeech(PluginCall call, String text, float rate, float pitch, String lang, String voice) {
             this.call = call;
             this.text = text;
             this.rate = rate;
             this.pitch = pitch;
             this.lang = lang;
+            this.voice = voice;
         }
     }
 
@@ -116,6 +124,7 @@ public class HermesTTS extends Plugin implements TextToSpeech.OnInitListener {
                 if (timedOut) {
                     Log.w(TAG, "TTS init timed out - no working speech engine");
                     drainPending("engine_timeout");
+                    drainVoices();
                 }
             };
             handler.postDelayed(initTimeout, INIT_TIMEOUT_MS);
@@ -183,6 +192,19 @@ public class HermesTTS extends Plugin implements TextToSpeech.OnInitListener {
         // Draining outside the lock: speakNow() posts to the main thread and
         // resolving calls must not run while the state lock is held.
         drainPending(status == TextToSpeech.SUCCESS ? null : "engine_unavailable");
+        drainVoices();
+    }
+
+    /** Answers a listVoices() call that was waiting for the engine to bind. */
+    private void drainVoices() {
+        PluginCall call;
+        boolean ready;
+        synchronized (stateLock) {
+            call = pendingVoicesCall;
+            pendingVoicesCall = null;
+            ready = isInitialized && tts != null;
+        }
+        if (call != null) resolveVoices(call, ready);
     }
 
     /**
@@ -199,7 +221,7 @@ public class HermesTTS extends Plugin implements TextToSpeech.OnInitListener {
             if (failureReason != null) {
                 resolveFailure(speech.call, failureReason);
             } else {
-                postSpeak(speech.call, speech.text, speech.rate, speech.pitch, speech.lang, false);
+                postSpeak(speech.call, speech.text, speech.rate, speech.pitch, speech.lang, speech.voice, false);
             }
         }
     }
@@ -227,6 +249,7 @@ public class HermesTTS extends Plugin implements TextToSpeech.OnInitListener {
         float rate = call.getFloat("rate", 1.0f);
         float pitch = call.getFloat("pitch", 1.0f);
         String lang = call.getString("lang", "en-US");
+        String voice = call.getString("voice", "");
 
         synchronized (stateLock) {
             if (!isInitialized && initFailed
@@ -236,7 +259,7 @@ public class HermesTTS extends Plugin implements TextToSpeech.OnInitListener {
                 resetEngine();
             }
             if (isInitialized) {
-                postSpeak(call, text, rate, pitch, lang, true);
+                postSpeak(call, text, rate, pitch, lang, voice, true);
                 return;
             }
             if (initFailed) {
@@ -248,21 +271,21 @@ public class HermesTTS extends Plugin implements TextToSpeech.OnInitListener {
             // onInit takes the same lock, so it cannot drain an empty queue
             // before this request is in it.
             call.setKeepAlive(true);
-            pending.add(new PendingSpeech(call, text, rate, pitch, lang));
+            pending.add(new PendingSpeech(call, text, rate, pitch, lang, voice));
             if (tts == null) ensureEngine();
         }
     }
 
-    private void postSpeak(PluginCall call, String text, float rate, float pitch, String lang, boolean flush) {
+    private void postSpeak(PluginCall call, String text, float rate, float pitch, String lang, String voice, boolean flush) {
         Handler main = handler;
         if (main == null) {
             main = new Handler(Looper.getMainLooper());
             handler = main;
         }
-        main.post(() -> speakNow(call, text, rate, pitch, lang, flush));
+        main.post(() -> speakNow(call, text, rate, pitch, lang, voice, flush));
     }
 
-    private void speakNow(PluginCall call, String text, float rate, float pitch, String lang, boolean flush) {
+    private void speakNow(PluginCall call, String text, float rate, float pitch, String lang, String voice, boolean flush) {
         synchronized (stateLock) {
             if (tts == null || !isInitialized) {
                 resolveFailure(call, "engine_unavailable");
@@ -289,6 +312,19 @@ public class HermesTTS extends Plugin implements TextToSpeech.OnInitListener {
                     }
                 }
 
+                // A chosen voice has to be applied after setLanguage: setting
+                // the language resets the voice selection, so applying it first
+                // would quietly fall back to whatever the engine picked.
+                boolean voiceApplied = false;
+                if (voice != null && !voice.isEmpty()) {
+                    Voice chosen = findVoice(voice);
+                    if (chosen != null && tts.setVoice(chosen) == TextToSpeech.SUCCESS) {
+                        voiceApplied = true;
+                    } else {
+                        Log.w(TAG, "Requested voice is not installed: " + voice);
+                    }
+                }
+
                 tts.setSpeechRate(clamp(rate, 0.1f, 3.0f));
                 tts.setPitch(clamp(pitch, 0.1f, 3.0f));
 
@@ -309,6 +345,7 @@ public class HermesTTS extends Plugin implements TextToSpeech.OnInitListener {
                 ret.put("success", true);
                 ret.put("utteranceId", utteranceId);
                 ret.put("languageFallback", languageFallback);
+                if (voiceApplied) ret.put("voice", voice);
                 if (speaking != null) ret.put("lang", speaking.toLanguageTag());
                 call.resolve(ret);
             } catch (Exception ex) {
@@ -316,6 +353,99 @@ public class HermesTTS extends Plugin implements TextToSpeech.OnInitListener {
                 resolveFailure(call, "speak_error");
             }
         }
+    }
+
+    /** Installed voice with this exact name, or null. Caller holds stateLock. */
+    private Voice findVoice(String name) {
+        if (tts == null || name == null) return null;
+        try {
+            Set<Voice> all = tts.getVoices();
+            if (all == null) return null;
+            for (Voice candidate : all) {
+                if (candidate != null && name.equals(candidate.getName())) return candidate;
+            }
+        } catch (Exception ex) {
+            Log.w(TAG, "Voice lookup failed: " + ex.getMessage());
+        }
+        return null;
+    }
+
+    /**
+     * Lists the voices this phone can really speak with.
+     *
+     * The web layer built its voice picker from
+     * `window.speechSynthesis.getVoices()`, which does not exist in Android
+     * System WebView, so the picker's list was always empty and the whole
+     * control was hidden on a real device. This is the same question asked of
+     * the engine that actually plays the audio.
+     */
+    @PluginMethod
+    public void listVoices(PluginCall call) {
+        boolean ready;
+        synchronized (stateLock) {
+            if (!isInitialized && initFailed
+                && System.currentTimeMillis() - lastInitAttempt >= INIT_RETRY_MS) {
+                // Voice data may have been installed since the failed bind.
+                resetEngine();
+            }
+            ready = isInitialized && tts != null;
+            if (!ready && !initFailed) {
+                if (pendingVoicesCall != null) {
+                    // One bind at a time; a second caller can simply retry.
+                    call.resolve(new JSObject()
+                            .put("available", false)
+                            .put("voices", new JSArray())
+                            .put("reason", "busy"));
+                    return;
+                }
+                pendingVoicesCall = call;
+                call.setKeepAlive(true);
+                if (tts == null) ensureEngine();
+                return;
+            }
+        }
+        resolveVoices(call, ready);
+    }
+
+    /** Posts the voice listing to the main thread, where the engine lives. */
+    private void resolveVoices(PluginCall call, boolean ready) {
+        Handler main = handler;
+        if (main == null) {
+            main = new Handler(Looper.getMainLooper());
+            handler = main;
+        }
+        main.post(() -> answerVoices(call, ready));
+    }
+
+    /** Must run on the main thread: getVoices() reads the bound engine. */
+    private void answerVoices(PluginCall call, boolean ready) {
+        JSObject ret = new JSObject();
+        JSArray rows = new JSArray();
+        boolean ok = false;
+        if (ready) {
+            try {
+                Set<Voice> all = tts != null ? tts.getVoices() : null;
+                if (all != null) {
+                    for (Voice voice : all) {
+                        if (voice == null || voice.getName() == null) continue;
+                        Locale locale = voice.getLocale();
+                        JSObject row = new JSObject();
+                        row.put("name", voice.getName());
+                        row.put("lang", locale != null ? locale.toLanguageTag() : "");
+                        row.put("quality", voice.getQuality());
+                        row.put("network", voice.isNetworkConnectionRequired());
+                        rows.put(row);
+                    }
+                    ok = true;
+                }
+            } catch (Exception ex) {
+                Log.e(TAG, "Could not list voices", ex);
+            }
+        }
+        ret.put("available", ok);
+        ret.put("voices", rows);
+        if (!ok) ret.put("reason", "engine_unavailable");
+        call.resolve(ret);
     }
 
     @PluginMethod
@@ -358,6 +488,7 @@ public class HermesTTS extends Plugin implements TextToSpeech.OnInitListener {
     @Override
     protected void handleOnDestroy() {
         drainPending("engine_shutdown");
+        drainVoices();
         synchronized (stateLock) {
             if (initTimeout != null && handler != null) {
                 handler.removeCallbacks(initTimeout);

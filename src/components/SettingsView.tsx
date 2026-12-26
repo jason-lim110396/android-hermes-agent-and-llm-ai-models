@@ -13,6 +13,8 @@ import {
   isWakeLockActive,
 } from '@/utils/wakeLock';
 import { getInstalledAppVersion } from '@/utils/appVersion';
+import { listNativeTtsVoices, sortNativeVoices } from '@/utils/ttsVoices';
+import { isNativeAndroidApp } from '@/utils/nativeAppSettings';
 import {
   getStorageQuotaReport,
   requestStoragePersistence,
@@ -83,6 +85,9 @@ import {
   updateFallbackChainEntry,
   getDefaultFallbackChain,
 } from '@/utils/modelFallback';
+
+/** One row of the voice picker: a browser voice URI, or a native voice name. */
+type VoiceOption = { key: string; name: string; lang: string };
 
 export function extractProviderModelIds(data: unknown): string[] {
   if (!data || typeof data !== 'object') return [];
@@ -229,7 +234,7 @@ export default function SettingsView() {
   const stopSpeaking = useAppStore((s) => s.stopSpeaking);
   const isSpeaking = useAppStore((s) => s.isSpeaking);
 
-  const [availableVoices, setAvailableVoices] = useState<SpeechSynthesisVoice[]>([]);
+  const [voiceOptions, setVoiceOptions] = useState<VoiceOption[]>([]);
 
   // The installed APK reports its own versionName; a hardcoded string here
   // drifted from the build that was actually on the phone.
@@ -248,19 +253,43 @@ export default function SettingsView() {
   }, []);
 
   useEffect(() => {
+    let alive = true;
+    let detachBrowserVoices: (() => void) | undefined;
+
+    const loadBrowserVoices = () => {
+      try {
+        const voices = window.speechSynthesis.getVoices();
+        if (!alive || !voices || voices.length === 0) return;
+        setVoiceOptions(voices.map((v) => ({ key: v.voiceURI, name: v.name, lang: v.lang })));
+      } catch (_) {}
+    };
+
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      const loadVoices = () => {
-        try {
-          const v = window.speechSynthesis.getVoices();
-          if (v && v.length > 0) setAvailableVoices(v);
-        } catch (_) {}
-      };
-      loadVoices();
-      window.speechSynthesis.onvoiceschanged = loadVoices;
-      return () => {
+      loadBrowserVoices();
+      window.speechSynthesis.onvoiceschanged = loadBrowserVoices;
+      detachBrowserVoices = () => {
         window.speechSynthesis.onvoiceschanged = null;
       };
     }
+
+    // Android System WebView exposes no `speechSynthesis` at all, so this
+    // list stayed empty on the phone the app ships on and the picker above
+    // was hidden there. Ask the native engine for the voices it really has.
+    listNativeTtsVoices()
+      .then((voices) => {
+        if (!alive || voices.length === 0) return;
+        setVoiceOptions((current) =>
+          current.length > 0
+            ? current
+            : sortNativeVoices(voices).map((v) => ({ key: v.name, name: v.name, lang: v.lang }))
+        );
+      })
+      .catch(() => {});
+
+    return () => {
+      alive = false;
+      detachBrowserVoices?.();
+    };
   }, []);
 
   const [isTestingEndpoint, setIsTestingEndpoint] = useState(false);
@@ -1358,29 +1387,37 @@ export default function SettingsView() {
             </div>
 
             {/* Device Voice Selection */}
-            {availableVoices.length > 0 && (
+            {(voiceOptions.length > 0 || isNativeAndroidApp()) && (
               <div className="space-y-1 pt-1 border-t border-zinc-800/80">
                 <div className="flex items-center justify-between text-xs font-bold text-zinc-200">
                   <span>Synthesizer Voice Profile</span>
                   <span className="text-[10px] text-zinc-400 font-normal">
-                    {availableVoices.length} installed
+                    {voiceOptions.length > 0 ? `${voiceOptions.length} installed` : 'No voices found'}
                   </span>
                 </div>
-                <select
-                  value={voiceURI || ''}
-                  onChange={(e) => {
-                    setVoiceURI(e.target.value || null);
-                    triggerHaptic(15);
-                  }}
-                  className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-2.5 py-1.5 text-xs text-zinc-200 focus:outline-none focus:border-cyan-500/60"
-                >
-                  <option value="">Auto (Best Natural/Neural Voice)</option>
-                  {availableVoices.map((v) => (
-                    <option key={v.voiceURI} value={v.voiceURI}>
-                      {v.name} ({v.lang})
-                    </option>
-                  ))}
-                </select>
+                {voiceOptions.length > 0 ? (
+                  <select
+                    value={voiceURI || ''}
+                    onChange={(e) => {
+                      setVoiceURI(e.target.value || null);
+                      triggerHaptic(15);
+                    }}
+                    className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-2.5 py-1.5 text-xs text-zinc-200 focus:outline-none focus:border-cyan-500/60"
+                  >
+                    <option value="">Auto (Best Natural/Neural Voice)</option>
+                    {voiceOptions.map((v) => (
+                      <option key={v.key} value={v.key}>
+                        {v.name} ({v.lang})
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <p className="text-[10px] text-zinc-500 leading-relaxed">
+                    This phone reports no usable speech engine. Check
+                    <span className="text-cyan-400"> Native Voice &amp; Vision Engines</span> in Device
+                    Diagnostics to see why voice input and spoken replies stay silent.
+                  </p>
+                )}
               </div>
             )}
           </div>
