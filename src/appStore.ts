@@ -166,6 +166,7 @@ interface AppStore {
   checkCacheStatus: () => Promise<void>;
   startDownloadModel: (modelId: string) => Promise<void>;
   pauseDownloadModel: (modelId: string) => void;
+  cancelDownloadModel: (modelId: string) => void;
   deleteModel: (modelId: string) => Promise<void>;
 
   // Model gate: when an action needs on-device weights the user has not
@@ -1063,6 +1064,49 @@ export const useAppStore = create<AppStore>((set, get) => {
       }));
       if (wasQueued || cur.isDownloading) releaseDownloadSlot();
     }
+  },
+
+  cancelDownloadModel: (modelId: string) => {
+    // Abort the in-flight transfer so it stops burning cellular data.
+    abortActiveCpuDownloads();
+    if (activeDownloadIntervals.has(modelId)) {
+      clearInterval(activeDownloadIntervals.get(modelId)!);
+      activeDownloadIntervals.delete(modelId);
+    }
+    // Never leave a cancelled model stuck in the queue.
+    const index = downloadQueue.indexOf(modelId);
+    if (index >= 0) downloadQueue.splice(index, 1);
+    const cur = get().downloads[modelId];
+    const wasActive = cur ? cur.isDownloading && !cur.isQueued && !cur.isPaused : false;
+    set((state) => ({
+      downloads: {
+        ...state.downloads,
+        [modelId]: {
+          ...(cur || {
+            modelId,
+            isDownloading: false,
+            isQueued: false,
+            progressPct: 0,
+            downloadedMB: 0,
+            totalMB: 0,
+            speedMBs: 0,
+            isReady: false,
+          }),
+          modelId,
+          isDownloading: false,
+          isQueued: false,
+          isPaused: false,
+          progressPct: 0,
+          downloadedMB: 0,
+          speedMBs: 0,
+          isReady: false,
+          errorMessage: undefined,
+        },
+      },
+    }));
+    // Drop any partial weights from the cancelled transfer so storage is reclaimed.
+    void deleteModelFromCache(modelId);
+    if (wasActive) releaseDownloadSlot();
   },
 
   deleteModel: async (modelId: string) => {
