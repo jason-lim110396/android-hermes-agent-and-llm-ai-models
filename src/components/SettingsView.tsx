@@ -12,6 +12,7 @@ import {
   subscribeWakeLockState,
   isWakeLockActive,
 } from '@/utils/wakeLock';
+import { getInstalledAppVersion } from '@/utils/appVersion';
 import {
   getStorageQuotaReport,
   requestStoragePersistence,
@@ -229,6 +230,22 @@ export default function SettingsView() {
   const isSpeaking = useAppStore((s) => s.isSpeaking);
 
   const [availableVoices, setAvailableVoices] = useState<SpeechSynthesisVoice[]>([]);
+
+  // The installed APK reports its own versionName; a hardcoded string here
+  // drifted from the build that was actually on the phone.
+  const [installedVersion, setInstalledVersion] = useState<string>('1.2.0');
+
+  useEffect(() => {
+    let alive = true;
+    getInstalledAppVersion()
+      .then((version) => {
+        if (alive) setInstalledVersion(version);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
@@ -2596,7 +2613,7 @@ export default function SettingsView() {
         <div className="bg-gradient-to-br from-cyan-950/40 via-zinc-900 to-indigo-950/40 border border-cyan-500/30 rounded-2xl p-4 shadow-xl text-center space-y-2">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-cyan-500/10 border border-cyan-500/30 text-cyan-300 text-[10px] font-mono font-bold uppercase tracking-wider">
             <Sparkles className="w-3.5 h-3.5 text-cyan-400" />
-            <span>Hermes Sovereign Edition • v1.2.0</span>
+            <span>Hermes Sovereign Edition • v{installedVersion}</span>
           </div>
           <h3 className="text-sm font-black text-white tracking-tight">
             Production Ready Sovereign Android Intelligence

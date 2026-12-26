@@ -7,8 +7,13 @@ android {
         applicationId "com.boxhead.game"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 2
-        versionName "1.1.0"
+        // versionName must match the version the app reports in Settings
+        // (src/utils/appVersion.ts) and package.json: the system App info
+        // page and the in-app About line used to disagree (1.1.0 vs 1.2.0).
+        // versionCode has to grow on every release or Android treats the new
+        // APK as the same build.
+        versionCode 3
+        versionName "1.2.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
