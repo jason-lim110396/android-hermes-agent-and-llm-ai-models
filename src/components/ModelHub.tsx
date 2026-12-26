@@ -51,6 +51,7 @@ export default function ModelHub() {
   const downloads = useAppStore((s) => s.downloads);
   const startDownloadModel = useAppStore((s) => s.startDownloadModel);
   const pauseDownloadModel = useAppStore((s) => s.pauseDownloadModel);
+  const cancelDownloadModel = useAppStore((s) => s.cancelDownloadModel);
   const stopAllRunningTasks = useAppStore((s) => s.stopAllRunningTasks);
   const deleteModel = useAppStore((s) => s.deleteModel);
   const isOnline = useAppStore((s) => s.isOnline);
@@ -750,7 +751,7 @@ export default function ModelHub() {
                         className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-950/60 border border-rose-600/40 text-rose-300 text-[10px] font-bold hover:bg-rose-900 transition-all cursor-pointer"
                       >
                         <Octagon className="w-3 h-3 text-rose-400" />
-                        <span>Stop Download</span>
+                        <span>Pause</span>
                       </button>
                     </div>
                   </div>
@@ -774,11 +775,11 @@ export default function ModelHub() {
                         <span>Resume</span>
                       </button>
                       <button
-                        onClick={() => pauseDownloadModel(model.id)}
+                        onClick={() => cancelDownloadModel(model.id)}
                         className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-950/60 border border-rose-600/40 text-rose-300 text-[10px] font-bold hover:bg-rose-900 transition-all cursor-pointer"
                       >
                         <Octagon className="w-3 h-3 text-rose-400" />
-                        <span>Stop</span>
+                        <span>Cancel</span>
                       </button>
                     </div>
                   </div>
