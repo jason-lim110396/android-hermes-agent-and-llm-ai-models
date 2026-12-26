@@ -33,6 +33,9 @@ import {
   Trash2,
   ArrowRightLeft,
   RotateCcw,
+  Mic,
+  Volume2,
+  ScanLine,
 } from 'lucide-react';
 import { useAppStore } from '@/appStore';
 import { AVAILABLE_MODELS } from '@/models';
@@ -63,9 +66,30 @@ import {
   flushPersistNow,
   type SessionVaultStats,
 } from '@/utils/sessionPersistence';
+import {
+  probeNativeEngines,
+  engineProbeFailed,
+  type EngineHealth,
+  type EngineId,
+  type EngineStatus,
+} from '@/utils/nativeHealth';
 
-/** True when both cooldown lists describe the same endpoints and end times. */
-function sameCooldowns(a: EndpointCooldown[], b: EndpointCooldown[]): boolean {
+/** Status pill copy and colour for one native engine row. */
+const ENGINE_STATUS_META: Record<EngineStatus, { label: string; className: string }> = {
+  ok: { label: 'Ready', className: 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30' },
+  degraded: { label: 'Degraded', className: 'bg-amber-500/20 text-amber-400 border-amber-500/30' },
+  unavailable: { label: 'Unavailable', className: 'bg-red-500/20 text-red-400 border-red-500/30' },
+  unsupported: { label: 'Not applicable', className: 'bg-zinc-800 text-zinc-400 border-zinc-700' },
+  error: { label: 'Check failed', className: 'bg-red-500/20 text-red-400 border-red-500/30' },
+};
+
+const ENGINE_STATUS_ICON: Record<EngineId, typeof Mic> = {
+  stt: Mic,
+  tts: Volume2,
+  ocr: ScanLine,
+};
+
+/** True when both cooldown lists describe the same endpoints and end times. */function sameCooldowns(a: EndpointCooldown[], b: EndpointCooldown[]): boolean {
   if (a.length !== b.length) return false;
   return a.every(
     (item, i) =>
@@ -129,6 +153,40 @@ export default function DeviceDiagnostics() {
       setTimeout(() => setSyncVaultSuccess(false), 2500);
     }, 350);
   };
+
+  // Native voice & vision engine health (HermesSTT / HermesTTS / HermesOCR).
+  // Null until the first probe answers, so the panel can say it is checking
+  // instead of showing three engines that are not there yet.
+  const [engineHealth, setEngineHealth] = useState<EngineHealth[] | null>(null);
+  const [isProbingEngines, setIsProbingEngines] = useState<boolean>(false);
+
+  const runEngineProbe = async () => {
+    setIsProbingEngines(true);
+    triggerHaptic(20);
+    try {
+      setEngineHealth(await probeNativeEngines());
+    } catch {
+      // probeNativeEngines reports failures as rows; this only covers a
+      // failure the helper itself could not describe.
+      setEngineHealth(engineProbeFailed('The engine check could not run.'));
+    } finally {
+      setIsProbingEngines(false);
+    }
+  };
+
+  useEffect(() => {
+    let alive = true;
+    probeNativeEngines()
+      .then((result) => {
+        if (alive) setEngineHealth(result);
+      })
+      .catch(() => {
+        if (alive) setEngineHealth(engineProbeFailed('The engine check could not run.'));
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   // Active Inference Endpoint Cooldowns State
   const [activeCooldowns, setActiveCooldowns] = useState<EndpointCooldown[]>(() => getAllActiveCooldowns());
@@ -1400,6 +1458,66 @@ export default function DeviceDiagnostics() {
             </div>
           </div>
         )}
+      </div>
+
+      {/* Native Voice & Vision Engine Health */}
+      <div className="rounded-2xl bg-zinc-900/80 border border-zinc-800 p-4 space-y-3 shadow-xl">
+        <div className="flex items-center justify-between flex-wrap gap-2">
+          <span className="flex items-center gap-2 text-xs font-bold text-zinc-300">
+            <Volume2 className="w-4 h-4 text-cyan-400" />
+            <span>Native Voice & Vision Engines</span>
+          </span>
+          <button
+            onClick={() => {
+              void runEngineProbe();
+            }}
+            disabled={isProbingEngines}
+            className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-zinc-950 border border-zinc-800 text-[10px] font-bold text-zinc-300 hover:border-cyan-500/50 disabled:opacity-60"
+          >
+            <RefreshCw className={`w-3 h-3 ${isProbingEngines ? 'animate-spin' : ''}`} />
+            {isProbingEngines ? 'Checking...' : 'Re-check'}
+          </button>
+        </div>
+
+        <p className="text-[11px] text-zinc-400 leading-relaxed">
+          Voice input, spoken replies and text scanning run through Android&apos;s own engines, not the browser.
+          This reads what the phone really has, so a silent microphone or a scan that never starts points at the
+          engine instead of at guesswork.
+        </p>
+
+        <div className="space-y-2">
+          {engineHealth === null && (
+            <div className="flex items-center gap-2 rounded-xl bg-zinc-950/70 border border-zinc-800/80 p-3 text-[11px] text-zinc-400">
+              <RefreshCw className="w-3.5 h-3.5 animate-spin text-cyan-400" />
+              Checking the speech and text recognition engines...
+            </div>
+          )}
+          {engineHealth?.map((engine) => {
+            const Icon = ENGINE_STATUS_ICON[engine.id];
+            const meta = ENGINE_STATUS_META[engine.status];
+            return (
+              <div
+                key={engine.id}
+                className="flex items-start gap-3 rounded-xl bg-zinc-950/70 border border-zinc-800/80 p-3"
+              >
+                <div className="p-1.5 rounded-lg bg-zinc-900 border border-zinc-800 shrink-0">
+                  <Icon className="w-3.5 h-3.5 text-cyan-400" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-white truncate">{engine.label}</span>
+                    <span
+                      className={`shrink-0 px-2 py-0.5 rounded-full text-[9px] font-bold border ${meta.className}`}
+                    >
+                      {meta.label}
+                    </span>
+                  </div>
+                  <p className="text-[10px] text-zinc-400 mt-1 leading-relaxed break-words">{engine.detail}</p>
+                </div>
+              </div>
+            );
+          })}
+        </div>
       </div>
 
       {/* Autonomous System Self-Test & Diagnostic Certification Suite */}
