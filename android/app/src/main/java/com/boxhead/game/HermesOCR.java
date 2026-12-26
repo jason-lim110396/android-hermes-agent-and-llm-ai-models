@@ -158,6 +158,27 @@ public class HermesOCR extends Plugin {
         });
     }
 
+    /**
+     * Capability check for the diagnostics panel. Creating the recognizers is
+     * the real work (ML Kit loads its bundled models on first use), so this
+     * reports what the device can actually do rather than assuming that a
+     * native platform always means working OCR.
+     */
+    @PluginMethod
+    public void isAvailable(PluginCall call) {
+        JSObject ret = new JSObject();
+        boolean available = ensureRecognizers();
+        ret.put("available", available);
+        ret.put("engine", "mlkit");
+        if (available) {
+            ret.put("models", "latin+cjk");
+        } else {
+            ret.put("reason", "recognizer_unavailable");
+            ret.put("message", "Google ML Kit could not create its text recognizers on this device.");
+        }
+        call.resolve(ret);
+    }
+
     private static String safeText(String value) {
         return value == null ? "" : value;
     }
