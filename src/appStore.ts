@@ -16,7 +16,7 @@ import {
   releaseActiveModelEngines,
   type VisionInferenceResult,
 } from './inferenceEngine';
-import { abortActiveCpuDownloads } from './wasmInferenceEngine';
+import { abortActiveCpuDownloads, getCachedModelBytes } from './wasmInferenceEngine';
 import { setWebGpuOffloadEnabled } from './utils/inferencePrefs';
 import {
   clearPersistedSessions,
@@ -879,29 +879,51 @@ export const useAppStore = create<AppStore>((set, get) => {
         // the writes to ~4/s (trailing edge, latest report wins). The final
         // 100% is never throttled — the unthrottled set() below is always the
         // last write for this download.
-        await downloadModelWeightsOnly(modelId, (report) => {
-          const pct = Math.min(99, Math.max(1, Math.round(report.progress * 100)));
-          const dlMB = Math.round((pct / 100) * spec.sizeMB);
-          const now = Date.now();
-          if (now - lastProgressWriteAt >= PROGRESS_WRITE_INTERVAL_MS) {
-            lastProgressWriteAt = now;
-            pendingProgress = null;
-            writeProgress(pct, dlMB);
-          } else {
-            pendingProgress = { pct, dlMB };
-            if (!progressFlushTimer) {
-              progressFlushTimer = setTimeout(() => {
-                progressFlushTimer = null;
-                if (pendingProgress) {
-                  const { pct: p, dlMB: d } = pendingProgress;
-                  pendingProgress = null;
-                  lastProgressWriteAt = Date.now();
-                  writeProgress(p, d);
+        //
+        // Bounded retry: a spotty mobile network can kill a multi-hundred-MB
+        // weight transfer at any percent. Retry up to 3 times with exponential
+        // backoff (1s, 2s) before reporting failure; before each retry the bar
+        // is reseeded from the bytes already sitting in the OPFS cache so an
+        // interrupted download resumes from its real progress instead of 0.
+        const MAX_DOWNLOAD_ATTEMPTS = 3;
+        for (let attempt = 1; attempt <= MAX_DOWNLOAD_ATTEMPTS; attempt++) {
+          try {
+            await downloadModelWeightsOnly(modelId, (report) => {
+              const pct = Math.min(99, Math.max(1, Math.round(report.progress * 100)));
+              const dlMB = Math.round((pct / 100) * spec.sizeMB);
+              const now = Date.now();
+              if (now - lastProgressWriteAt >= PROGRESS_WRITE_INTERVAL_MS) {
+                lastProgressWriteAt = now;
+                pendingProgress = null;
+                writeProgress(pct, dlMB);
+              } else {
+                pendingProgress = { pct, dlMB };
+                if (!progressFlushTimer) {
+                  progressFlushTimer = setTimeout(() => {
+                    progressFlushTimer = null;
+                    if (pendingProgress) {
+                      const { pct: p, dlMB: d } = pendingProgress;
+                      pendingProgress = null;
+                      lastProgressWriteAt = Date.now();
+                      writeProgress(p, d);
+                    }
+                  }, PROGRESS_WRITE_INTERVAL_MS - (now - lastProgressWriteAt));
                 }
-              }, PROGRESS_WRITE_INTERVAL_MS - (now - lastProgressWriteAt));
+              }
+            });
+            break; // download finished successfully
+          } catch (err) {
+            if (attempt === MAX_DOWNLOAD_ATTEMPTS) throw err;
+            // Keep whatever bytes the interrupted attempt already wrote to the
+            // cache, then reseed the progress bar from the real cached size.
+            const cachedBytes = await getCachedModelBytes(modelId);
+            if (cachedBytes > 0) {
+              const pct = Math.min(99, Math.round((cachedBytes / spec.sizeMB) * 100));
+              writeProgress(pct, cachedBytes);
             }
+            await new Promise((r) => setTimeout(r, attempt * 1000));
           }
-        });
+        }
         stopProgressThrottle();
 
         // Once loaded/cached successfully — always written, never throttled.
