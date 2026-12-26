@@ -12,6 +12,7 @@ import {
   Zap,
   Trash2,
   AlertTriangle,
+  Activity,
   Sparkles,
   Search,
   Volume2,
@@ -749,6 +750,27 @@ export default function ModelHub() {
                       >
                         <Octagon className="w-3 h-3 text-rose-400" />
                         <span>Stop Download</span>
+                      </button>
+                    </div>
+                  </div>
+                ) : dlState.isQueued ? (
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-col gap-1.5">
+                      <div className="flex items-center gap-1.5 text-amber-400 text-xs font-bold">
+                        <Activity className="w-4 h-4 animate-spin" />
+                        <span>Queued</span>
+                      </div>
+                      <span className="text-[10px] text-zinc-400">
+                        Waiting for the current download to finish, then starts automatically.
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                      <button
+                        onClick={() => pauseDownloadModel(model.id)}
+                        className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-950/60 border border-rose-600/40 text-rose-300 text-[10px] font-bold hover:bg-rose-900 transition-all cursor-pointer"
+                      >
+                        <Octagon className="w-3 h-3 text-rose-400" />
+                        <span>Remove from Queue</span>
                       </button>
                     </div>
                   </div>

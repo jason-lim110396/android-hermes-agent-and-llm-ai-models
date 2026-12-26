@@ -41,6 +41,28 @@ const activeDownloadIntervals = new Map<string, NodeJS.Timeout>();
 // Claim each model synchronously so duplicate callers cannot pass the async preflight together.
 const modelDownloadsInFlight = new Set<string>();
 
+// One active model download at a time: concurrent multi-hundred-MB transfers
+// thrash cellular bandwidth and RAM on low-end Android WebViews. Extra requests
+// wait in a FIFO queue and start as a slot frees.
+const DOWNLOAD_CONCURRENCY = 1;
+let activeDownloadCount = 0;
+const downloadQueue: string[] = [];
+
+/** Start the next queued download now that a slot has freed. Fire-and-forget. */
+function processDownloadQueue(): void {
+  if (activeDownloadCount >= DOWNLOAD_CONCURRENCY) return;
+  const next = downloadQueue.shift();
+  if (!next) return;
+  // Re-enter startDownloadModel for the queued model; it will claim the slot.
+  void useAppStore.getState().startDownloadModel(next);
+}
+
+/** Release the slot held by a finished or paused download and dequeue the next. */
+function releaseDownloadSlot(): void {
+  if (activeDownloadCount > 0) activeDownloadCount--;
+  void processDownloadQueue();
+}
+
 // Maximum frequency for streaming store writes. Batching per-token writes into
 // ~11fps UI refreshes removes the main source of chat lag on low-end Android:
 // each write previously cloned the whole session tree and re-rendered every
@@ -77,6 +99,7 @@ export interface ChatMessage {
 export interface ModelDownloadState {
   modelId: string;
   isDownloading: boolean;
+  isQueued?: boolean;
   progressPct: number;
   downloadedMB: number;
   totalMB: number;
@@ -735,8 +758,33 @@ export const useAppStore = create<AppStore>((set, get) => {
 
   startDownloadModel: async (modelId: string) => {
     const spec = AVAILABLE_MODELS.find((m) => m.id === modelId);
-    if (!spec || modelDownloadsInFlight.has(modelId)) return;
+    if (!spec || modelDownloadsInFlight.has(modelId) || downloadQueue.includes(modelId)) return;
 
+    // Concurrency cap: concurrent multi-hundred-MB transfers thrash cellular
+    // bandwidth and RAM on low-end Android WebViews. Queue extra requests and
+    // start them as a slot frees.
+    if (activeDownloadCount >= DOWNLOAD_CONCURRENCY) {
+      downloadQueue.push(modelId);
+      set((state) => ({
+        downloads: {
+          ...state.downloads,
+          [modelId]: {
+            modelId,
+            isDownloading: false,
+            isQueued: true,
+            progressPct: state.downloads[modelId]?.progressPct || 0,
+            downloadedMB: state.downloads[modelId]?.downloadedMB || 0,
+            totalMB: spec.sizeMB,
+            speedMBs: 0,
+            isReady: false,
+            errorMessage: undefined,
+          },
+        },
+      }));
+      return;
+    }
+
+    activeDownloadCount++;
     modelDownloadsInFlight.add(modelId);
     try {
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
@@ -990,6 +1038,7 @@ export const useAppStore = create<AppStore>((set, get) => {
       }
     } finally {
       modelDownloadsInFlight.delete(modelId);
+      releaseDownloadSlot();
     }
   },
 
@@ -1001,12 +1050,17 @@ export const useAppStore = create<AppStore>((set, get) => {
     }
     const cur = get().downloads[modelId];
     if (cur) {
+      // A paused download frees its slot so the next queued download can start.
+      const wasQueued = cur.isQueued || downloadQueue.includes(modelId);
+      const index = downloadQueue.indexOf(modelId);
+      if (index >= 0) downloadQueue.splice(index, 1);
       set((state) => ({
         downloads: {
           ...state.downloads,
-          [modelId]: { ...cur, isDownloading: false },
+          [modelId]: { ...cur, isDownloading: false, isQueued: false },
         },
       }));
+      if (wasQueued || cur.isDownloading) releaseDownloadSlot();
     }
   },
 
