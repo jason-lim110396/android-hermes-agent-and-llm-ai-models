@@ -2228,6 +2228,14 @@ async function executeHermesAgent(
   const isVibrateQuery = /\b(vibrate|haptic|buzz|vibration)\b/i.test(q);
   const isReminderQuery = /\b(remind\s+me|set\s+(a\s+)?reminder|schedule\s+(a\s+)?task|set\s+(an?\s+)?alarm)\b/i.test(q);
   const isPhoneIntentQuery = /\b(call|dial|phone|send\s+sms|text\s+\d+)\b/i.test(q);
+  // A dialer target has to come from the user's own words. The old match
+  // (`\+?[0-9]{3,15}`) stopped at the first separator, so "call 415-555-0199"
+  // dialed "415", and with no digits at all the caller invented `911`. Read the
+  // whole number (separators included), keep only what is dialable, and treat a
+  // bare word like "phone"/"call" as no number.
+  const phoneMatch = userText.match(/\+?\d[\d\s().-]{2,}/);
+  const phoneDigits = phoneMatch ? phoneMatch[0].replace(/\D/g, '') : '';
+  const dialablePhone = phoneDigits.length >= 3 && phoneDigits.length <= 15;
 
   const toolsToCall: (typeof AGENT_TOOLS)[0][] = [];
   if (isFileSearchQuery) {
@@ -2266,7 +2274,7 @@ async function executeHermesAgent(
     const t = AGENT_TOOLS.find((tool) => tool.name === 'device_reminder');
     if (t && !toolsToCall.includes(t)) toolsToCall.push(t);
   }
-  if (isPhoneIntentQuery) {
+  if (isPhoneIntentQuery && dialablePhone) {
     const t = AGENT_TOOLS.find((tool) => tool.name === 'phone_intent');
     if (t && !toolsToCall.includes(t)) toolsToCall.push(t);
   }
@@ -2323,10 +2331,12 @@ async function executeHermesAgent(
     } else if (tool.name === 'device_reminder') {
       args = { title: userText.replace(/^(remind\s+me(\s+to)?|set\s+(a\s+)?reminder(\s+for)?|schedule\s+(a\s+)?task(\s+to)?)\s*/i, '').trim() || 'Mobile Task Reminder', due_time: 'Scheduled' };
     } else if (tool.name === 'phone_intent') {
-      const numMatch = q.match(/\+?[0-9]{3,15}/);
+      // Only the number the user actually typed is dialable. An empty target
+      // makes phone_intent refuse instead of opening the dialer on a guess.
+      const rawNumber = phoneMatch ? phoneMatch[0].trim() : '';
       args = {
         action: /call|dial/i.test(q) ? 'call' : 'sms',
-        target: numMatch ? numMatch[0] : '911',
+        target: rawNumber,
         message: userText.replace(/^(call|dial|send\s+sms|text)(\s+\d+)?\s*/i, '').trim()
       };
     } else {
