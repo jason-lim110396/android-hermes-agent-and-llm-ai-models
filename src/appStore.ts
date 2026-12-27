@@ -347,6 +347,30 @@ function readFiniteNumber(key: string, fallback: number): number {
   }
 }
 
+// Voice preferences are read while the store module is still being created,
+// and the setters run on a user tap. Storage can be blocked (WebView privacy
+// policy, private mode, full quota) and every other read in this file already
+// survives that; the voice trio did not, so a SecurityError here used to break
+// module import (blank app) or throw out of a settings change.
+function readStoredString(key: string): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredString(key: string, value: string | null): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (value === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, value);
+  } catch {
+    // Unavailable or full: the in-memory value still applies for this session.
+  }
+}
+
 // Free-first failover: the primary endpoint, then the persisted chain.
 function resolveFallbackConfig(get: () => AppStore) {
   const chain = get().modelFallbackEnabled ? get().modelFallbackChain : [];
@@ -1574,21 +1598,18 @@ export const useAppStore = create<AppStore>((set, get) => {
   voiceRate: readFiniteNumber('hermes_voice_rate', 1.0),
   setVoiceRate: (rate: number) => {
     const safeRate = Number.isFinite(rate) ? rate : 1.0;
-    if (typeof window !== 'undefined') localStorage.setItem('hermes_voice_rate', String(safeRate));
+    writeStoredString('hermes_voice_rate', String(safeRate));
     set({ voiceRate: safeRate });
   },
   voicePitch: readFiniteNumber('hermes_voice_pitch', 1.0),
   setVoicePitch: (pitch: number) => {
     const safePitch = Number.isFinite(pitch) ? pitch : 1.0;
-    if (typeof window !== 'undefined') localStorage.setItem('hermes_voice_pitch', String(safePitch));
+    writeStoredString('hermes_voice_pitch', String(safePitch));
     set({ voicePitch: safePitch });
   },
-  voiceURI: typeof window !== 'undefined' ? localStorage.getItem('hermes_voice_uri') : null,
+  voiceURI: readStoredString('hermes_voice_uri'),
   setVoiceURI: (uri: string | null) => {
-    if (typeof window !== 'undefined') {
-      if (uri) localStorage.setItem('hermes_voice_uri', uri);
-      else localStorage.removeItem('hermes_voice_uri');
-    }
+    writeStoredString('hermes_voice_uri', uri);
     set({ voiceURI: uri });
   },
 
