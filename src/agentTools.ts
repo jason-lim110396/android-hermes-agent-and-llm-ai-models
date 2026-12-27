@@ -599,6 +599,13 @@ export const AGENT_TOOLS: AgentTool[] = [
       if (!target) {
         return `Mobile Intent refused: \`target\` ("${String(args.target ?? '')}") contains no usable phone number. The ${action === 'call' ? 'dialer' : 'SMS composer'} was not opened.`;
       }
+      // Last line of defence: a dialer target must carry a real number. A
+      // fabricated default (the old `911`) or a stray fragment is refused here
+      // so no intent ever opens on a guess.
+      const targetDigits = target.replace(/\D/g, '');
+      if (targetDigits.length < 3 || targetDigits.length > 15) {
+        return `Mobile Intent refused: \`target\` ("${String(args.target ?? '')}") is not a dialable phone number (3-15 digits required). No intent was launched.`;
+      }
       if (typeof window === 'undefined') {
         return `Mobile Intent unavailable: no window in this environment. The ${action} intent was not launched.`;
       }
