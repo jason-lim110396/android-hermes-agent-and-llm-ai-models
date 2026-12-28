@@ -101,6 +101,11 @@ const ENGINE_STATUS_ICON: Record<EngineId, typeof Mic> = {
   );
 }
 
+// Neutral reading handed back to the global thermal guard: the guard's own
+// default. This panel has no temperature sensor behind it, so nothing here may
+// keep a number in the guard after the screen is gone.
+const NEUTRAL_TEMP_C = 37.0;
+
 export default function DeviceDiagnostics() {
   const hardwareProfile = useAppStore((s) => s.hardwareProfile);
   const isProfiling = useAppStore((s) => s.isProfiling);
@@ -120,7 +125,7 @@ export default function DeviceDiagnostics() {
   const [isCharging, setIsCharging] = useState<boolean | null>(null);
 
   // Thermal & Sensor Telemetry State
-  const [thermalTemp, setThermalTemp] = useState<number>(36.4);
+  const [thermalTemp, setThermalTemp] = useState<number>(NEUTRAL_TEMP_C);
   const [thermalState, setThermalState] = useState<'nominal' | 'warm' | 'throttled'>('nominal');
   const [orientation, setOrientation] = useState<{ alpha: number; beta: number; gamma: number }>({ alpha: 0, beta: 0, gamma: 0 });
   const [governorMode, setGovernorMode] = useState<'adaptive' | 'performance' | 'cool'>('adaptive');
@@ -490,20 +495,40 @@ export default function DeviceDiagnostics() {
     }
     } else {
       setIsSimulatingSpike(false);
-      setThermalTemp(36.4);
+      setThermalTemp(NEUTRAL_TEMP_C);
       setThermalState('nominal');
       triggerHaptic(30);
     }
   };
 
   useEffect(() => {
+    // Thresholds and the auto-throttle switch are user settings, so they stay
+    // in the guard. The temperature itself is NOT pushed here any more: this
+    // panel's number is a local random walk (or the simulator's 45.6), and it
+    // used to be written into the global guard on every tick, so merely
+    // opening Diagnostics paced real generation at 15-35 ms per token and put
+    // a fabricated reading on the Chat thermal badge.
     updateThermalTelemetry({
-      tempC: thermalTemp,
       warnThresholdC: warnTempThreshold,
       criticalThresholdC: criticalTempThreshold,
       autoThrottleEnabled,
     });
-  }, [thermalTemp, warnTempThreshold, criticalTempThreshold, autoThrottleEnabled]);
+  }, [warnTempThreshold, criticalTempThreshold, autoThrottleEnabled]);
+
+  // The explicit spike simulator is the one thing here that is meant to drive
+  // the guard: it exists to show what throttling looks like. Its cleanup hands
+  // the guard back the neutral reading, and cleanup also runs on unmount (the
+  // panel unmounts on every tab switch), so a simulated spike can never
+  // outlive the screen that created it. The idle panel writes nothing: the
+  // guard's temperature is only ever a neutral default or a spike the user
+  // asked for, never this screen's local random walk.
+  useEffect(() => {
+    if (!isSimulatingSpike) return;
+    updateThermalTelemetry({ tempC: thermalTemp });
+    return () => {
+      updateThermalTelemetry({ tempC: NEUTRAL_TEMP_C });
+    };
+  }, [isSimulatingSpike, thermalTemp]);
 
   // Read battery if supported
   useEffect(() => {
