@@ -624,7 +624,14 @@ async function getOrInitWllamaEngine(
     try {
       await wllama.loadModelFromUrl({ url: spec.ggufUrl }, loadParams(useWebGpu ? 99999 : 0));
     } catch (err) {
-      if (!useWebGpu) throw err;
+      if (!useWebGpu) {
+        // A failed CPU load used to throw straight out and leave this worker
+        // alive: it keeps its message port and tens of MB of WASM memory for
+        // the rest of the session, so repeated failed loads piled up until the
+        // WebView was OOM-killed.
+        await safeExitWllama(wllama);
+        throw err;
+      }
       // The GPU load refused (no adapter in the worker, driver error, shader
       // compile failure). That must never cost the user their request: drop to
       // the pure-CPU path on a fresh instance, because a partially initialised
@@ -640,8 +647,15 @@ async function getOrInitWllamaEngine(
           allowOffline: true,
         }
       );
-      await cpuWllama.loadModelFromUrl({ url: spec.ggufUrl }, loadParams(0));
+      // Point at the CPU instance before loading it: if this load fails, the
+      // guard below has to exit the CPU worker, not the GPU one just exited.
       loadedWllama = cpuWllama;
+      try {
+        await cpuWllama.loadModelFromUrl({ url: spec.ggufUrl }, loadParams(0));
+      } catch (cpuErr) {
+        await safeExitWllama(cpuWllama);
+        throw cpuErr;
+      }
     }
 
     if (onProgress) onProgress({ progress: 1.0, timeElapsed: 0, text: `${spec.name} ready!` });
