@@ -103,6 +103,7 @@ public class HermesTTS extends Plugin implements TextToSpeech.OnInitListener {
 
     /** Must be called on the main thread, or at least with stateLock available. */
     private void initTTS() {
+        boolean constructionFailed = false;
         synchronized (stateLock) {
             if (tts != null) return;
             Context context = getContext();
@@ -114,20 +115,42 @@ public class HermesTTS extends Plugin implements TextToSpeech.OnInitListener {
             isInitialized = false;
             initFailed = false;
             if (handler == null) handler = new Handler(Looper.getMainLooper());
-            tts = new TextToSpeech(context.getApplicationContext(), this);
-            initTimeout = () -> {
-                boolean timedOut;
-                synchronized (stateLock) {
-                    timedOut = !isInitialized;
-                    if (timedOut) initFailed = true;
-                }
-                if (timedOut) {
-                    Log.w(TAG, "TTS init timed out - no working speech engine");
-                    drainPending("engine_timeout");
-                    drainVoices();
-                }
-            };
-            handler.postDelayed(initTimeout, INIT_TIMEOUT_MS);
+            try {
+                tts = new TextToSpeech(context.getApplicationContext(), this);
+            } catch (Exception ex) {
+                // The constructor binds the system TTS service inline and can
+                // throw (a broken or unbindable default engine surfaces as a
+                // SecurityException) straight on the main looper. Uncaught that
+                // took the whole app down on the first voice call, and with
+                // initFailed left false every later speak() queued forever
+                // waiting for a bind that was never scheduled.
+                Log.e(TAG, "TTS engine construction failed: " + ex);
+                tts = null;
+                isInitialized = false;
+                initFailed = true;
+                constructionFailed = true;
+            }
+            if (!constructionFailed) {
+                initTimeout = () -> {
+                    boolean timedOut;
+                    synchronized (stateLock) {
+                        timedOut = !isInitialized;
+                        if (timedOut) initFailed = true;
+                    }
+                    if (timedOut) {
+                        Log.w(TAG, "TTS init timed out - no working speech engine");
+                        drainPending("engine_timeout");
+                        drainVoices();
+                    }
+                };
+                handler.postDelayed(initTimeout, INIT_TIMEOUT_MS);
+            }
+        }
+        if (constructionFailed) {
+            // Outside the lock, same as the timeout path: answer whoever was
+            // already queued instead of leaving those calls hanging.
+            drainPending("engine_unavailable");
+            drainVoices();
         }
     }
 
