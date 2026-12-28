@@ -34,6 +34,11 @@ function getOcrPlugin(): HermesOCRPlugin | null {
   return ocrPlugin;
 }
 
+/** True when the native OCR plugin is registered in this build (Android only). */
+export function ocrEngineAvailable(): boolean {
+  return getOcrPlugin() !== null;
+}
+
 export interface OcrResult {
   /** Full recognized text, newline separated. Empty when nothing was read. */
   text: string;
