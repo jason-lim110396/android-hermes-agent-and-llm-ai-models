@@ -1845,17 +1845,21 @@ export async function generateOnDeviceAIImage(
       );
     }
 
+    // Every attempt registers a 12s timeout and a listener on the caller's
+    // abort signal; both are released in `finally` below, because the old code
+    // cleaned up only after a successful fetch. A failed attempt (offline, DNS
+    // error, timeout) left its listener attached, so a later Stop aborted an
+    // already-settled controller instead of the wait in progress, and the timer
+    // kept firing for attempts that were long over.
+    const controller = new AbortController();
+    // Mobile-friendly network timeout: 12s per attempt so user is never stuck for 28s
+    const timeoutId = setTimeout(() => controller.abort(), 12000);
+
+    const abortHandler = () => controller.abort();
+    signal?.addEventListener('abort', abortHandler);
+
     try {
-      const controller = new AbortController();
-      // Mobile-friendly network timeout: 12s per attempt so user is never stuck for 28s
-      const timeoutId = setTimeout(() => controller.abort(), 12000);
-
-      const abortHandler = () => controller.abort();
-      signal?.addEventListener('abort', abortHandler);
-
       const res = await fetch(targetUrl, { signal: controller.signal });
-      clearTimeout(timeoutId);
-      signal?.removeEventListener('abort', abortHandler);
 
       if (res.ok) {
         if (onProgress) onProgress('Decoding visual latents into PNG...', 85);
@@ -1884,6 +1888,9 @@ export async function generateOnDeviceAIImage(
     } catch (err: unknown) {
       if (signal?.aborted) throw new Error('Task stopped by user');
       console.warn(`Diffusion attempt ${i + 1} failed:`, errorText(err));
+    } finally {
+      clearTimeout(timeoutId);
+      signal?.removeEventListener('abort', abortHandler);
     }
   }
 
