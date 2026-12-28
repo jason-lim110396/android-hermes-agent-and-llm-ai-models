@@ -748,14 +748,23 @@ export const useAppStore = create<AppStore>((set, get) => {
   },
 
   checkCacheStatus: async () => {
-    const updated: Record<string, ModelDownloadState> = { ...get().downloads };
     // One batched sweep over the whole catalog instead of a per-model probe:
     // the per-model path boots a throwaway WASM worker for every CPU spec on
     // every mount and Model Hub open, which costs seconds of startup and
     // churns worker memory on low-RAM WebViews.
+    const before = get().downloads;
     const cachedIds = await getCachedModelIds(AVAILABLE_MODELS.map((m) => m.id));
+    // The probe takes seconds, and downloads start, pause, cancel or get
+    // deleted while it runs. The old code snapshotted `downloads` before the
+    // await and installed that stale map afterwards, so live progress jumped
+    // backwards, Pause/Cancel disappeared while the transfer kept running, and
+    // a model deleted mid-probe came back as ready. Merge into the state as it
+    // is NOW; an entry whose reference changed during the probe was touched by
+    // a newer write, and that write wins over the older probe result.
+    const current = get().downloads;
+    const updated: Record<string, ModelDownloadState> = { ...current };
     for (const spec of AVAILABLE_MODELS) {
-      if (cachedIds.has(spec.id)) {
+      if (cachedIds.has(spec.id) && current[spec.id] === before[spec.id]) {
         updated[spec.id] = {
           modelId: spec.id,
           isDownloading: false,
