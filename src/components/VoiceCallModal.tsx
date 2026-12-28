@@ -32,7 +32,7 @@ import {
 } from '@/utils/speechGuard';
 import {
   createSpeechInputSession,
-  hasSpeechInput,
+  probeSpeechInput,
   type SpeechSession,
 } from '@/utils/speechRecognition';
 
@@ -88,8 +88,11 @@ export default function VoiceCallModal({ isOpen, onClose }: VoiceCallModalProps)
     isMutedRef.current = isMuted;
   }, [isOpen, isGenerating, isSpeaking, userSpeechDraft, isMuted]);
 
-  // Native recognizer on the installed app, Web Speech API on desktop.
-  const hasSpeechRecognition = hasSpeechInput();
+  // Probed real availability: a registered plugin is not the same as an
+  // installed recognition service, so we wait for the probe before arming
+  // recognition instead of letting the caller land in a failed "connecting".
+  const [sttStatus, setSttStatus] = useState<'checking' | 'available' | 'unavailable'>('checking');
+  const canSpeak = sttStatus === 'available';
 
   // Call duration counter
   useEffect(() => {
@@ -111,7 +114,7 @@ export default function VoiceCallModal({ isOpen, onClose }: VoiceCallModalProps)
 
   // Start or restart speech recognition safely
   function startRecognitionSafe() {
-    if (!hasSpeechRecognition) return;
+    if (!canSpeak) return;
     if (typeof window === 'undefined' || !isOpenRef.current) return;
     if (isMutedRef.current) return;
 
@@ -230,13 +233,13 @@ export default function VoiceCallModal({ isOpen, onClose }: VoiceCallModalProps)
       } else if (!isGeneratingRef.current) {
         // Assistant finished speaking: resume hands-free listening
         setCallState('listening');
-        if (!isMutedRef.current && hasSpeechRecognition) {
+        if (!isMutedRef.current && canSpeak) {
           startRecognitionSafe();
         }
       }
     });
     return () => unsub();
-  }, [isOpen, hasSpeechRecognition]);
+  }, [isOpen, canSpeak]);
 
   // Clean text for speech synthesis (strip markdown, asterisks, code blocks)
   const cleanTextForTts = (raw: string): string => {
@@ -272,7 +275,7 @@ export default function VoiceCallModal({ isOpen, onClose }: VoiceCallModalProps)
             speakGuarded(utterance, chunk);
           } else {
             setCallState('listening');
-            if (hasSpeechRecognition) {
+            if (canSpeak) {
               startRecognitionSafe();
             }
           }
@@ -282,7 +285,7 @@ export default function VoiceCallModal({ isOpen, onClose }: VoiceCallModalProps)
       setCallState('thinking');
     }
     prevGeneratingRef.current = isGenerating;
-  }, [isGenerating, isOpen, chatSessions, activeChatSessionId, hasSpeechRecognition]);
+  }, [isGenerating, isOpen, chatSessions, activeChatSessionId, canSpeak]);
 
 
   // Initial connect when modal opens
@@ -317,10 +320,35 @@ export default function VoiceCallModal({ isOpen, onClose }: VoiceCallModalProps)
       // transition to 'listening' and start recognition once speech finishes.
       if (!isOpenRef.current || isSpeakingRef.current || isGeneratingRef.current) return;
       setCallState('listening');
-      if (!isMutedRef.current && hasSpeechRecognition) {
+      if (!isMutedRef.current && canSpeak) {
         startRecognitionSafe();
       }
     }, 800);
+
+    // Preflight: probe the real STT engine. A registered plugin is not the same
+    // as an installed recognition service, so if the probe reports unavailable
+    // we never arm recognition and the caller gets a clear unavailable state
+    // (manual quick input stays usable) instead of a failed "connecting".
+    if (sttStatus === 'checking') {
+      let cancelled = false;
+      void (async () => {
+        const result = await probeSpeechInput();
+        if (cancelled) return;
+        setSttStatus(result.available ? 'available' : 'unavailable');
+        if (
+          result.available &&
+          isOpenRef.current &&
+          !isMutedRef.current &&
+          !isSpeakingRef.current &&
+          !isGeneratingRef.current
+        ) {
+          startRecognitionSafe();
+        }
+      })();
+      return () => {
+        cancelled = true;
+      };
+    }
 
     return () => {
       clearTimeout(startTimeout);
@@ -333,7 +361,7 @@ export default function VoiceCallModal({ isOpen, onClose }: VoiceCallModalProps)
       silenceDetectorRef.current?.clear();
       cancelSpeech();
     };
-  }, [isOpen, startRecognitionSafe, hasSpeechRecognition]);
+  }, [isOpen, startRecognitionSafe, canSpeak, sttStatus]);
 
   const handleCommitUserSpeech = async (text: string) => {
     if (!text.trim() || isGenerating || turnPendingRef.current) return;
@@ -354,7 +382,7 @@ export default function VoiceCallModal({ isOpen, onClose }: VoiceCallModalProps)
       await sendMessage(text, { isLive: true });
     } catch {
       setCallState('listening');
-      if (hasSpeechRecognition) {
+      if (canSpeak) {
         startRecognitionSafe();
       }
     } finally {
@@ -371,7 +399,7 @@ export default function VoiceCallModal({ isOpen, onClose }: VoiceCallModalProps)
     cancelSpeech();
     setAssistantText('');
     setCallState('listening');
-    if (hasSpeechRecognition) {
+    if (canSpeak) {
       startRecognitionSafe();
     }
   };
@@ -390,7 +418,7 @@ export default function VoiceCallModal({ isOpen, onClose }: VoiceCallModalProps)
       }
       silenceDetectorRef.current?.clear();
     } else {
-      if (hasSpeechRecognition) {
+      if (canSpeak) {
         startRecognitionSafe();
       }
     }
@@ -423,14 +451,19 @@ export default function VoiceCallModal({ isOpen, onClose }: VoiceCallModalProps)
     if (callState !== 'listening') return;
 
     triggerHaptic('selection');
-    if (hasSpeechRecognition) {
+    if (canSpeak) {
       startRecognitionSafe();
       return;
     }
-    setPermissionError(
-      'Voice input needs the installed Android app. Type below to chat on this device.'
-    );
-    setShowQuickInput(true);
+    if (sttStatus === 'unavailable') {
+      setPermissionError(
+        'Voice input needs the installed Android app. Type below to chat on this device.'
+      );
+      setShowQuickInput(true);
+      return;
+    }
+    // sttStatus === 'checking': wait for the probe, which arms recognition automatically.
+    return;
   };
 
   const handleSendManualInput = () => {
@@ -455,7 +488,7 @@ export default function VoiceCallModal({ isOpen, onClose }: VoiceCallModalProps)
           <span className="px-2 py-0.5 rounded-md bg-zinc-900 border border-zinc-800 text-[10px] font-mono text-cyan-400">
             {formatDuration(callDurationSec)}
           </span>
-          {!hasSpeechRecognition && (
+          {sttStatus === 'unavailable' && (
             <span className="hidden sm:inline-block px-1.5 py-0.5 rounded bg-amber-500/10 border border-amber-500/30 text-[9px] font-mono text-amber-300">
               Text input only
             </span>
@@ -537,7 +570,7 @@ export default function VoiceCallModal({ isOpen, onClose }: VoiceCallModalProps)
                   Listening...
                 </span>
                 <span className="text-[10px] text-zinc-400">
-                  {hasSpeechRecognition ? 'Speak naturally' : 'Voice input unavailable'}
+                  {canSpeak ? 'Speak naturally' : 'Voice input unavailable'}
                 </span>
               </>
             )}
@@ -561,7 +594,9 @@ export default function VoiceCallModal({ isOpen, onClose }: VoiceCallModalProps)
             {callState === 'connecting' && (
               <>
                 <Radio className="w-10 h-10 text-zinc-400 animate-pulse" />
-                <span className="text-xs font-bold text-zinc-300 mt-2">Connecting...</span>
+                <span className="text-xs font-bold text-zinc-300 mt-2">
+                  {sttStatus === 'unavailable' ? 'Voice unavailable' : 'Connecting...'}
+                </span>
               </>
             )}
           </div>
@@ -588,7 +623,7 @@ export default function VoiceCallModal({ isOpen, onClose }: VoiceCallModalProps)
               </p>
             ) : (
               <p className="text-[11px] text-zinc-500 italic">
-                {hasSpeechRecognition
+                {canSpeak
                   ? 'Hands-free voice mode active · Speak whenever ready'
                   : 'Voice input unavailable here · tap orb or use quick input'}
               </p>
@@ -639,18 +674,18 @@ export default function VoiceCallModal({ isOpen, onClose }: VoiceCallModalProps)
       <footer className="w-full px-6 py-5 app-safe-bottom bg-gradient-to-t from-zinc-950 via-zinc-950/90 to-transparent flex items-center justify-center gap-5 z-10">
         {/* Mute / Push-to-Talk Button */}
         <button
-          onClick={hasSpeechRecognition ? handleToggleMute : handleOrbClick}
+          onClick={canSpeak ? handleToggleMute : handleOrbClick}
           className={`flex flex-col items-center gap-1 p-3 rounded-full transition-all ${
             isMuted
               ? 'bg-amber-500/20 text-amber-400 border border-amber-500/40'
               : 'bg-zinc-900 hover:bg-zinc-800 text-zinc-300 border border-zinc-800'
           }`}
-          title={hasSpeechRecognition ? (isMuted ? 'Unmute microphone' : 'Mute microphone') : 'Tap to Speak'}
-          aria-label={hasSpeechRecognition ? (isMuted ? 'Unmute microphone' : 'Mute microphone') : 'Tap to Speak'}
+          title={canSpeak ? (isMuted ? 'Unmute microphone' : 'Mute microphone') : 'Tap to Speak'}
+          aria-label={canSpeak ? (isMuted ? 'Unmute microphone' : 'Mute microphone') : 'Tap to Speak'}
         >
           {isMuted ? <MicOff className="w-5 h-5" /> : <Mic className="w-5 h-5" />}
           <span className="text-[9px] font-mono">
-            {hasSpeechRecognition ? (isMuted ? 'Muted' : 'Mute') : 'Talk'}
+            {canSpeak ? (isMuted ? 'Muted' : 'Mute') : 'Talk'}
           </span>
         </button>
 
