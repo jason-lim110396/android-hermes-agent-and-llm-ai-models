@@ -24,6 +24,16 @@ export interface TrimMessage {
 /** Reserve for the chat template wrapper + a little slack. */
 const TEMPLATE_RESERVE_TOKENS = 64;
 
+/** CJK ideographs, kana, hangul and full-width forms: near one token each. */
+function isCjkCode(code: number): boolean {
+  return (
+    (code >= 0x4e00 && code <= 0x9fff) ||
+    (code >= 0x3040 && code <= 0x30ff) ||
+    (code >= 0xac00 && code <= 0xd7af) ||
+    (code >= 0xff00 && code <= 0xffef)
+  );
+}
+
 /**
  * Rough, deliberately conservative token estimate: CJK ~1 token/char,
  * everything else ~4 chars/token.
@@ -32,19 +42,45 @@ export function estimateTokens(text: string): number {
   if (!text) return 0;
   let cjk = 0;
   for (let i = 0; i < text.length; i++) {
-    const code = text.charCodeAt(i);
-    // CJK ideographs, kana, hangul, full-width forms
-    if (
-      (code >= 0x4e00 && code <= 0x9fff) ||
-      (code >= 0x3040 && code <= 0x30ff) ||
-      (code >= 0xac00 && code <= 0xd7af) ||
-      (code >= 0xff00 && code <= 0xffef)
-    ) {
-      cjk++;
-    }
+    if (isCjkCode(text.charCodeAt(i))) cjk++;
   }
   const other = text.length - cjk;
   return cjk + Math.ceil(other / 4);
+}
+
+/**
+ * Longest prefix of `text` whose `estimateTokens()` fits `maxTokens`.
+ *
+ * Cutting has to be counted in tokens, not characters: multiplying the token
+ * allowance by 4 is only right for ASCII, and a pasted Chinese/Japanese
+ * document is one token per character - the old arithmetic kept roughly four
+ * times the allowed tokens, so the "trimmed" prompt still overflowed n_ctx and
+ * prefill failed. The walk below uses the very same estimator, so the result
+ * is guaranteed to fit by construction.
+ */
+export function truncateToTokenBudget(
+  text: string,
+  maxTokens: number
+): { text: string; truncated: boolean } {
+  if (maxTokens <= 0) return { text: '', truncated: text.length > 0 };
+  if (estimateTokens(text) <= maxTokens) return { text, truncated: false };
+
+  let cjk = 0;
+  let other = 0;
+  for (let i = 0; i < text.length; i++) {
+    if (isCjkCode(text.charCodeAt(i))) cjk++;
+    else other++;
+    if (cjk + Math.ceil(other / 4) > maxTokens) {
+      let cut = i;
+      // Never split a surrogate pair (emoji) in half.
+      if (cut > 0) {
+        const prev = text.charCodeAt(cut - 1);
+        if (prev >= 0xd800 && prev <= 0xdbff) cut--;
+      }
+      return { text: text.slice(0, cut), truncated: true };
+    }
+  }
+  return { text, truncated: false };
 }
 
 /**
@@ -87,13 +123,10 @@ export function trimMessagesForContext(
   // The newest message alone (with the system prompt) can still overflow:
   // a pasted log or document. Cut it head-first to fit the remainder.
   if (kept.length === 1 && totalCost(kept) > effectiveBudget) {
-    const allowanceChars = Math.max(
-      0,
-      (effectiveBudget - systemCost - 4) * 4
-    );
-    const content = kept[0].content;
-    if (content.length > allowanceChars) {
-      kept[0] = { ...kept[0], content: content.slice(0, allowanceChars) };
+    const allowanceTokens = Math.max(0, effectiveBudget - systemCost - 4);
+    const cut = truncateToTokenBudget(kept[0].content, allowanceTokens);
+    if (cut.truncated) {
+      kept[0] = { ...kept[0], content: cut.text };
       truncated = true;
     }
   }
