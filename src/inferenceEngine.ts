@@ -626,6 +626,11 @@ async function executeRemoteFallbackChain(
   // closest to recovering is tried next if active candidates fail.
   const activeCandidates: FallbackEndpoint[] = [];
   const coolingCandidates: { candidate: FallbackEndpoint; remaining: number }[] = [];
+  // Candidates already cooling when the chain was ordered: they are the
+  // deliberate last resort (sorted by nearest recovery) and are still tried
+  // if nothing healthy works. Cooldowns recorded DURING the chain are
+  // treated differently - see the re-check at the top of the loop.
+  const initiallyCooling = new Set<FallbackEndpoint>();
 
   for (const c of uniqueCandidates) {
     const cd = isEndpointInCooldown(c.endpoint, c.model);
@@ -633,6 +638,7 @@ async function executeRemoteFallbackChain(
       activeCandidates.push(c);
     } else {
       coolingCandidates.push({ candidate: c, remaining: cd.remainingSeconds ?? 60 });
+      initiallyCooling.add(c);
     }
   }
 
@@ -665,12 +671,31 @@ async function executeRemoteFallbackChain(
   }
 
   let lastFailure: RemoteEndpointError | Error | null = null;
+  // Label of the candidate that actually last went out on the wire. Hops are
+  // recorded between attempts, never TO a candidate that was skipped.
+  let lastAttemptedLabel: string | null = null;
   for (let i = 0; i < orderedCandidates.length; i++) {
     const candidate = orderedCandidates[i];
     if (signal.aborted) throw new Error('Task stopped by user');
 
+    // Re-check cooldown against the state as it is NOW: the ordering above
+    // was computed before this chain recorded anything, but a provider-wide
+    // 401, a rate limit or a dead route cools every remaining model under
+    // the same endpoint mid-loop. Those attempts are guaranteed to fail and
+    // only cost a roundtrip (and another exponential-backoff entry), so skip
+    // them. Candidates that were already cooling when the chain was ordered
+    // are still tried - they are the deliberate last resort.
+    const cdNow = isEndpointInCooldown(candidate.endpoint, candidate.model);
+    if (cdNow.inCooldown && !initiallyCooling.has(candidate)) {
+      console.warn(
+        `Inference endpoint "${candidate.label}" entered cooldown during this chain ` +
+          `(${cdNow.reason || 'rate limit'}${cdNow.remainingSeconds ? ` - ${cdNow.remainingSeconds}s remaining` : ''}); skipping it.`
+      );
+      continue;
+    }
+
     // Notify switch if this is not the first attempt or if an initial switch reason was provided
-    if (i > 0 && lastFailure) {
+    if (lastAttemptedLabel && lastFailure) {
       const switchReason =
         lastFailure instanceof RemoteEndpointError
           ? describeLimitFailure(lastFailure.status, lastFailure.detail)
@@ -678,7 +703,7 @@ async function executeRemoteFallbackChain(
       recordFallbackHop(
         hops,
         {
-          from: orderedCandidates[i - 1].label,
+          from: lastAttemptedLabel,
           to: candidate.label,
           reason: switchReason,
           timestamp: Date.now(),
@@ -686,6 +711,7 @@ async function executeRemoteFallbackChain(
         config?.onFallback
       );
     }
+    lastAttemptedLabel = candidate.label;
 
     try {
       const text = await streamChatCompletion(
