@@ -106,55 +106,77 @@ public class HermesOCR extends Plugin {
             return;
         }
 
-        InputImage input = InputImage.fromBitmap(bitmap, 0);
-        // Both models read the same bitmap; run them together so a CJK page
-        // costs one recognition pass in wall time, not two.
-        Task<Text> latinTask = latinRecognizer.process(input);
-        Task<Text> chineseTask = chineseRecognizer.process(input);
+        Task<Text> latinTask;
+        Task<Text> chineseTask;
+        try {
+            InputImage input = InputImage.fromBitmap(bitmap, 0);
+            // Both models read the same bitmap; run them together so a CJK page
+            // costs one recognition pass in wall time, not two.
+            latinTask = latinRecognizer.process(input);
+            chineseTask = chineseRecognizer.process(input);
+        } catch (Exception ex) {
+            // process() throws synchronously when the client is in a bad state
+            // - most realistically after handleOnDestroy() closed it while a
+            // request was in flight. Without this guard the exception escaped
+            // before any listener was attached: the promise never settled, the
+            // OCR spinner spun forever and the bitmap was never recycled.
+            bitmap.recycle();
+            call.reject("OCR failed to start: " + ex.getMessage());
+            return;
+        }
 
         Tasks.whenAllComplete(latinTask, chineseTask).addOnCompleteListener(done -> {
-            Text latin = latinTask.isSuccessful() ? latinTask.getResult() : null;
-            Text chinese = chineseTask.isSuccessful() ? chineseTask.getResult() : null;
+            try {
+                Text latin = latinTask.isSuccessful() ? latinTask.getResult() : null;
+                Text chinese = chineseTask.isSuccessful() ? chineseTask.getResult() : null;
 
-            if (latin == null && chinese == null) {
-                String reason = latinTask.getException() != null
-                    ? latinTask.getException().getMessage()
-                    : chineseTask.getException() != null
-                        ? chineseTask.getException().getMessage()
-                        : "unknown error";
-                bitmap.recycle();
-                call.reject("OCR failed: " + reason);
-                return;
-            }
+                if (latin == null && chinese == null) {
+                    String reason = latinTask.getException() != null
+                        ? latinTask.getException().getMessage()
+                        : chineseTask.getException() != null
+                            ? chineseTask.getException().getMessage()
+                            : "unknown error";
+                    bitmap.recycle();
+                    call.reject("OCR failed: " + reason);
+                    return;
+                }
 
-            String latinText = latin != null ? safeText(latin.getText()) : "";
-            String chineseText = chinese != null ? safeText(chinese.getText()) : "";
-            boolean cjk = CJK.matcher(chineseText).find();
+                String latinText = latin != null ? safeText(latin.getText()) : "";
+                String chineseText = chinese != null ? safeText(chinese.getText()) : "";
+                boolean cjk = CJK.matcher(chineseText).find();
 
-            // CJK page: the Chinese model's output is the real text.
-            // Latin page: the Latin model is the better reader, and the Chinese
-            // model is used only if the Latin model found nothing.
-            Text chosen = cjk ? chinese : (latinText.trim().isEmpty() ? chinese : latin);
-            if (chosen == null) chosen = latin != null ? latin : chinese;
+                // CJK page: the Chinese model's output is the real text.
+                // Latin page: the Latin model is the better reader, and the Chinese
+                // model is used only if the Latin model found nothing.
+                Text chosen = cjk ? chinese : (latinText.trim().isEmpty() ? chinese : latin);
+                if (chosen == null) chosen = latin != null ? latin : chinese;
 
-            JSArray lines = new JSArray();
-            if (chosen != null) {
-                for (Text.TextBlock block : chosen.getTextBlocks()) {
-                    for (Text.Line line : block.getLines()) {
-                        lines.put(line.getText());
+                JSArray lines = new JSArray();
+                if (chosen != null) {
+                    for (Text.TextBlock block : chosen.getTextBlocks()) {
+                        for (Text.Line line : block.getLines()) {
+                            lines.put(line.getText());
+                        }
                     }
                 }
+
+                JSObject out = new JSObject();
+                out.put("text", chosen != null ? chosen.getText() : "");
+                out.put("lines", lines);
+                out.put("blockCount", chosen != null ? chosen.getTextBlocks().size() : 0);
+                out.put("engine", cjk ? "mlkit-text-recognition-chinese" : "mlkit-text-recognition");
+                out.put("script", cjk ? "cjk" : "latin");
+
+                bitmap.recycle();
+                call.resolve(out);
+            } catch (Exception ex) {
+                // A failure while assembling the result (a malformed block, an
+                // engine teardown mid-callback) used to escape the listener:
+                // the promise stayed pending forever. Bitmap.recycle() is
+                // idempotent, so this is safe even when the body already ran it.
+                bitmap.recycle();
+                call.reject("OCR failed: " + ex.getMessage());
             }
-
-            JSObject out = new JSObject();
-            out.put("text", chosen != null ? chosen.getText() : "");
-            out.put("lines", lines);
-            out.put("blockCount", chosen != null ? chosen.getTextBlocks().size() : 0);
-            out.put("engine", cjk ? "mlkit-text-recognition-chinese" : "mlkit-text-recognition");
-            out.put("script", cjk ? "cjk" : "latin");
-
-            bitmap.recycle();
-            call.resolve(out);
         });
     }
 
