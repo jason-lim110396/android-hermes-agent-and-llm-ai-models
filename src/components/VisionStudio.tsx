@@ -38,7 +38,7 @@ import { useAppStore, Attachment } from '@/appStore';
 import { downsampleImageFile } from '@/utils/imageOptimizer';
 import { AVAILABLE_MODELS } from '@/models';
 import { speakGuarded, createSpeechUtterance, onSpeakingChange } from '@/utils/speechGuard';
-import { recognizeTextFromDataUrl } from '@/utils/ocrEngine';
+import { recognizeTextFromDataUrl, ocrEngineAvailable } from '@/utils/ocrEngine';
 import CameraModal from './CameraModal';
 
 type VisionTaskMode = 'ocr' | 'diagram' | 'audit' | 'chat';
@@ -278,6 +278,10 @@ export default function VisionStudio() {
   // Set only when the last analysis needed a model and could not run, so the
   // card can offer the real ways out instead of a fake answer.
   const [visionFailure, setVisionFailure] = useState<string | null>(null);
+  // Whether the on-device OCR engine is registered in this build. Checked once
+  // on mount so the scanner can tell the user up front when text recognition
+  // is unavailable instead of letting them scan into silence.
+  const ocrAvailable = ocrEngineAvailable();
   // True only for the explicitly requested local preview.
   const [isOfflinePreview, setIsOfflinePreview] = useState(false);
   // Token-by-token writes into this panel re-render the whole studio; batch
@@ -558,6 +562,19 @@ export default function VisionStudio() {
 
     try {
       if (taskMode === 'ocr') {
+        // Upfront preflight: if the native OCR engine is not registered in this
+        // build, say so immediately instead of making the user scan into silence.
+        if (ocrAvailable === false) {
+          setVisionFailure(
+            'Text recognition is not available on this build. OCR runs inside the Android app via ML Kit; open Hermes on your phone to scan and extract text.'
+          );
+          setAnalysisResult(
+            ['### OCR unavailable', '', 'The native OCR engine is not part of this build, so text recognition cannot run here.', 'Open Hermes on your phone to scan a photo and extract text.'].join('\n')
+          );
+          triggerHaptic([20, 40]);
+          setIsProcessing(false);
+          return;
+        }
         // Real on-device OCR. This replaces a canned "OCR engine" block that
         // printed the same four placeholder lines for every image, which is
         // why scanning appeared to work while extracting nothing.
@@ -1040,6 +1057,15 @@ export default function VisionStudio() {
                   );
                 })}
               </div>
+
+              {activeTab === 'scanner' && taskMode === 'ocr' && ocrAvailable === false && (
+                <div className="mt-3 p-3 rounded-xl bg-amber-950/80 border border-amber-700/50 text-amber-200 text-xs flex items-center gap-2 leading-relaxed">
+                  <AlertTriangle className="w-4 h-4 shrink-0 text-amber-400" />
+                  <span>
+                    Text recognition is unavailable on this build. OCR runs inside the Android app via ML Kit - open Hermes on your phone to scan and extract text.
+                  </span>
+                </div>
+              )}
 
               {taskMode === 'chat' && (
                 <div className="pt-1">
