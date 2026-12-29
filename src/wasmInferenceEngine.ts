@@ -373,11 +373,31 @@ export async function unloadWllamaEngine(): Promise<void> {
   try {
     if (activeWllama) {
       const prev = activeWllama;
-      activeWllama = null;
-      currentLoadedGgufUrl = null;
-      // Bounded: this runs while the engine init lock is held, so an exit()
-      // that never settles would deadlock every future model load behind it.
-      await safeExitWllama(prev);
+      // Never exit the worker underneath a generation that is still using it:
+      // wait for the engine-use count to settle (bounded), and if it does not,
+      // defer the exit to the moment the generation finishes instead of
+      // killing the decode mid-reply. Same contract as deleteCpuModelFromCache.
+      const idle = await waitForEngineIdle();
+      if (idle) {
+        activeWllama = null;
+        currentLoadedGgufUrl = null;
+        // Bounded: this runs while the engine init lock is held, so an exit()
+        // that never settles would deadlock every future model load behind it.
+        await safeExitWllama(prev);
+      } else if (engineUseCount > 0 && activeWllama === prev) {
+        pendingEngineExit = prev;
+        console.warn(
+          '[Hermes CPU] unload deferred: generation still running, ' +
+            'engine exit postponed until it finishes'
+        );
+      } else {
+        // The generation ended between the wait timing out and here: exit now.
+        if (activeWllama === prev) {
+          activeWllama = null;
+          currentLoadedGgufUrl = null;
+        }
+        await safeExitWllama(prev);
+      }
     }
   } finally {
     releaseEngineInitLock();
