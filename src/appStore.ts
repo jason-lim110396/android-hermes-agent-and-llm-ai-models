@@ -13,6 +13,7 @@ import {
   generateOnDeviceAIImage,
   getLastImageGenerationMeta,
   abortAllInference,
+  abortActiveWebLLMDownload,
   releaseActiveModelEngines,
   type VisionInferenceResult,
 } from './inferenceEngine';
@@ -46,6 +47,10 @@ const modelDownloadsInFlight = new Set<string>();
 // wait in a FIFO queue and start as a slot frees.
 const DOWNLOAD_CONCURRENCY = 1;
 let activeDownloadCount = 0;
+// The model that claimed the current slot. Releases are keyed by it so a
+// queued entry (which never claimed) or a late finally from a download whose
+// slot was already handed over cannot decrement under a live transfer.
+let activeDownloadOwner: string | null = null;
 const downloadQueue: string[] = [];
 
 /** Start the next queued download now that a slot has freed. Fire-and-forget. */
@@ -57,8 +62,10 @@ function processDownloadQueue(): void {
   void useAppStore.getState().startDownloadModel(next);
 }
 
-/** Release the slot held by a finished or paused download and dequeue the next. */
-function releaseDownloadSlot(): void {
+/** Release the slot held by a finished, paused, or cancelled download and dequeue the next. */
+function releaseDownloadSlot(modelId: string): void {
+  if (activeDownloadOwner !== modelId) return;
+  activeDownloadOwner = null;
   if (activeDownloadCount > 0) activeDownloadCount--;
   void processDownloadQueue();
 }
@@ -820,6 +827,7 @@ export const useAppStore = create<AppStore>((set, get) => {
     }
 
     activeDownloadCount++;
+    activeDownloadOwner = modelId;
     modelDownloadsInFlight.add(modelId);
     try {
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
@@ -996,6 +1004,11 @@ export const useAppStore = create<AppStore>((set, get) => {
             });
             break; // download finished successfully
           } catch (err) {
+            // A user stop (pause/cancel/backgrounding) is terminal: retrying
+            // resurrects the abandoned transfer, because downloadCpuModelWeights
+            // clears its abort flag on entry and attempt 2 would happily
+            // continue what the user just stopped.
+            if (/stopped by user|aborted/i.test(errorMessage(err))) throw err;
             if (attempt === MAX_DOWNLOAD_ATTEMPTS) throw err;
             // Keep whatever bytes the interrupted attempt already wrote to the
             // cache, then reseed the progress bar from the real cached size.
@@ -1010,20 +1023,26 @@ export const useAppStore = create<AppStore>((set, get) => {
         stopProgressThrottle();
 
         // Once loaded/cached successfully — always written, never throttled.
-        set((state) => ({
-          downloads: {
-            ...state.downloads,
-            [modelId]: {
-              modelId,
-              isDownloading: false,
-              progressPct: 100,
-              downloadedMB: spec.sizeMB,
-              totalMB: spec.sizeMB,
-              speedMBs: 0,
-              isReady: true,
+        // The terminal "Ready" write is skipped when the model was abandoned
+        // while the transfer finished: cancel and pause both clear
+        // isDownloading, and writing 100% over their state resurrected a model
+        // the user had just stopped.
+        if (get().downloads[modelId]?.isDownloading === true) {
+          set((state) => ({
+            downloads: {
+              ...state.downloads,
+              [modelId]: {
+                modelId,
+                isDownloading: false,
+                progressPct: 100,
+                downloadedMB: spec.sizeMB,
+                totalMB: spec.sizeMB,
+                speedMBs: 0,
+                isReady: true,
+              },
             },
-          },
-        }));
+          }));
+        }
       } catch (err: unknown) {
         // Cancel any throttled write before the error state lands below.
         stopProgressThrottle();
@@ -1055,38 +1074,63 @@ export const useAppStore = create<AppStore>((set, get) => {
         // Set download state to failed/not ready so the user knows real weights were not downloaded.
         // NOTE: intentionally not re-thrown — ModelHub/ChatView call this fire-and-forget, so a thrown
         // error here would become an unhandled promise rejection that never reaches the user.
-        set((state) => ({
-          downloads: {
-            ...state.downloads,
-            [modelId]: {
-              modelId,
-              isDownloading: false,
-              progressPct: 0,
-              downloadedMB: 0,
-              totalMB: spec.sizeMB,
-              speedMBs: 0,
-              isReady: false,
-              errorMessage: cleanedPartial ? `${friendlyMsg} Partial data was cleared; retry when you have space.` : friendlyMsg,
+        if (/stopped by user|aborted/i.test(rawMsg)) {
+          // Not a failure: pause/cancel/backgrounding already wrote their own
+          // state (progress preserved for a paused transfer). Keep it instead
+          // of overwriting a deliberate stop with an error - the old write
+          // cleared isPaused, so returning to the app found no paused
+          // download to resume.
+          const existing = get().downloads[modelId];
+          set((state) => ({
+            downloads: {
+              ...state.downloads,
+              [modelId]: {
+                ...(existing || { modelId, isDownloading: false, isQueued: false, progressPct: 0, downloadedMB: 0, totalMB: spec.sizeMB, speedMBs: 0, isReady: false }),
+                modelId,
+                isDownloading: false,
+                isPaused: existing?.isPaused === true,
+                errorMessage: undefined,
+              },
             },
-          },
-        }));
+          }));
+        } else {
+          set((state) => ({
+            downloads: {
+              ...state.downloads,
+              [modelId]: {
+                modelId,
+                isDownloading: false,
+                progressPct: 0,
+                downloadedMB: 0,
+                totalMB: spec.sizeMB,
+                speedMBs: 0,
+                isReady: false,
+                errorMessage: cleanedPartial ? `${friendlyMsg} Partial data was cleared; retry when you have space.` : friendlyMsg,
+              },
+            },
+          }));
+        }
       }
     } finally {
       modelDownloadsInFlight.delete(modelId);
-      releaseDownloadSlot();
+      releaseDownloadSlot(modelId);
     }
   },
 
   pauseDownloadModel: (modelId: string) => {
-    abortActiveCpuDownloads();
+    const cur = get().downloads[modelId];
+    // The abort flags are global: only touch them when this entry actually
+    // holds a transfer. Pausing a queued model used to kill the download that
+    // was running underneath it.
+    if (cur && !cur.isQueued) {
+      abortActiveCpuDownloads();
+      abortActiveWebLLMDownload();
+    }
     if (activeDownloadIntervals.has(modelId)) {
       clearInterval(activeDownloadIntervals.get(modelId)!);
       activeDownloadIntervals.delete(modelId);
     }
-    const cur = get().downloads[modelId];
     if (cur) {
-      // A paused download frees its slot so the next queued download can start.
-      const wasQueued = cur.isQueued || downloadQueue.includes(modelId);
       const index = downloadQueue.indexOf(modelId);
       if (index >= 0) downloadQueue.splice(index, 1);
       set((state) => ({
@@ -1095,13 +1139,23 @@ export const useAppStore = create<AppStore>((set, get) => {
           [modelId]: { ...cur, isDownloading: false, isQueued: false },
         },
       }));
-      if (wasQueued || cur.isDownloading) releaseDownloadSlot();
+      // A paused download frees its slot so the next queued download can
+      // start - but only the owner's release counts; a queued entry never
+      // claimed one, and releasing on its behalf decremented under the live
+      // transfer and broke the concurrency cap.
+      releaseDownloadSlot(modelId);
     }
   },
 
   cancelDownloadModel: (modelId: string) => {
-    // Abort the in-flight transfer so it stops burning cellular data.
-    abortActiveCpuDownloads();
+    const cur = get().downloads[modelId];
+    // Abort the in-flight transfer so it stops burning cellular data - but
+    // only when this entry holds one: the abort flags are global, and
+    // cancelling a queued model used to kill the transfer running under it.
+    if (cur && !cur.isQueued) {
+      abortActiveCpuDownloads();
+      abortActiveWebLLMDownload();
+    }
     if (activeDownloadIntervals.has(modelId)) {
       clearInterval(activeDownloadIntervals.get(modelId)!);
       activeDownloadIntervals.delete(modelId);
@@ -1109,8 +1163,6 @@ export const useAppStore = create<AppStore>((set, get) => {
     // Never leave a cancelled model stuck in the queue.
     const index = downloadQueue.indexOf(modelId);
     if (index >= 0) downloadQueue.splice(index, 1);
-    const cur = get().downloads[modelId];
-    const wasActive = cur ? cur.isDownloading && !cur.isQueued && !cur.isPaused : false;
     set((state) => ({
       downloads: {
         ...state.downloads,
@@ -1139,7 +1191,9 @@ export const useAppStore = create<AppStore>((set, get) => {
     }));
     // Drop any partial weights from the cancelled transfer so storage is reclaimed.
     void deleteModelFromCache(modelId);
-    if (wasActive) releaseDownloadSlot();
+    // Keyed by model: a queued entry never owned the slot, and once this
+    // release hands the slot over the owner's own finally becomes a no-op.
+    releaseDownloadSlot(modelId);
   },
 
   deleteModel: async (modelId: string) => {
@@ -2936,6 +2990,7 @@ if (typeof window !== 'undefined') {
     );
     if (!active) return;
     abortActiveCpuDownloads();
+    abortActiveWebLLMDownload();
     if (activeDownloadIntervals.has(active.modelId)) {
       clearInterval(activeDownloadIntervals.get(active.modelId)!);
       activeDownloadIntervals.delete(active.modelId);
@@ -2949,8 +3004,10 @@ if (typeof window !== 'undefined') {
         },
       }));
     }
-    modelDownloadsInFlight.delete(active.modelId);
-    if (activeDownloadCount > 0) activeDownloadCount--;
+    // The slot and the in-flight marker belong to startDownloadModel's
+    // finally: taking them here too let a queued download start under the
+    // paused one and let a resume double-claim the same model.
+    releaseDownloadSlot(active.modelId);
   });
   const conn = (navigator as NavigatorWithConnection).connection;
   if (conn && typeof conn.addEventListener === 'function') conn.addEventListener('change', syncNetworkQuality);

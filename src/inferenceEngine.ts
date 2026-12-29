@@ -984,6 +984,15 @@ export async function getOrInitWebLLMEngine(
  * Download-only: warms the WebLLM cache without holding the GPU engine in memory.
  * Safe to call concurrently with the engine init lock.
  */
+// Set by pause/cancel/backgrounding so an in-flight WebLLM weight download
+// stops instead of running to completion and resurrecting the model to
+// "Ready" after the user abandoned it. Cleared when a new attempt starts.
+let webllmDownloadAborted = false;
+
+export function abortActiveWebLLMDownload(): void {
+  webllmDownloadAborted = true;
+}
+
 export async function downloadModelWeightsOnly(
   modelId: string,
   onProgress?: (report: InitProgressReport) => void
@@ -1002,6 +1011,10 @@ export async function downloadModelWeightsOnly(
     markSyntheticModelReady(modelId);
     return;
   }
+
+  // A fresh attempt starts clean: the abort flag only applies to the transfer
+  // that was running when pause/cancel/backgrounding set it.
+  webllmDownloadAborted = false;
 
   const targetMlcId = modelSpec?.mlcModelId || modelId;
 
@@ -1045,9 +1058,22 @@ export async function downloadModelWeightsOnly(
     // Load model fully to cache weights and keep it active in memory for instant chatting
     const engine = await CreateMLCEngine(targetMlcId, {
       initProgressCallback: (report) => {
+        // Pause/cancel/backgrounding landed: stop the transfer the way the CPU
+        // path does (its progress callback throws), so the download rejects
+        // instead of completing behind the user's back.
+        if (webllmDownloadAborted) throw new Error('Download stopped by user');
         if (onProgress) onProgress(report);
       },
     });
+
+    if (webllmDownloadAborted) {
+      // The progress-callback throw did not propagate (some web-llm builds
+      // swallow callback errors): do not retain an engine the user abandoned.
+      try {
+        await safeUnloadMLCEngine(engine);
+      } catch (_) {}
+      throw new Error('Download stopped by user');
+    }
 
     // Retain engine so user can immediately chat with the downloaded model without re-initializing/downloading again
     activeMLCEngine = engine;
