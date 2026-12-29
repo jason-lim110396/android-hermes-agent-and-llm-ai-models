@@ -108,42 +108,47 @@ public class HermesTTS extends Plugin implements TextToSpeech.OnInitListener {
             if (tts != null) return;
             Context context = getContext();
             if (context == null) {
-                initFailed = true;
-                return;
-            }
-            lastInitAttempt = System.currentTimeMillis();
-            isInitialized = false;
-            initFailed = false;
-            if (handler == null) handler = new Handler(Looper.getMainLooper());
-            try {
-                tts = new TextToSpeech(context.getApplicationContext(), this);
-            } catch (Exception ex) {
-                // The constructor binds the system TTS service inline and can
-                // throw (a broken or unbindable default engine surfaces as a
-                // SecurityException) straight on the main looper. Uncaught that
-                // took the whole app down on the first voice call, and with
-                // initFailed left false every later speak() queued forever
-                // waiting for a bind that was never scheduled.
-                Log.e(TAG, "TTS engine construction failed: " + ex);
-                tts = null;
-                isInitialized = false;
+                // No host context (the plugin outlived its activity): fail the
+                // way a broken engine does. Returning here used to leave every
+                // already-queued speak() and voices() call waiting on a bind
+                // that was never scheduled, so the promise never settled.
                 initFailed = true;
                 constructionFailed = true;
-            }
-            if (!constructionFailed) {
-                initTimeout = () -> {
-                    boolean timedOut;
-                    synchronized (stateLock) {
-                        timedOut = !isInitialized;
-                        if (timedOut) initFailed = true;
-                    }
-                    if (timedOut) {
-                        Log.w(TAG, "TTS init timed out - no working speech engine");
-                        drainPending("engine_timeout");
-                        drainVoices();
-                    }
-                };
-                handler.postDelayed(initTimeout, INIT_TIMEOUT_MS);
+            } else {
+                lastInitAttempt = System.currentTimeMillis();
+                isInitialized = false;
+                initFailed = false;
+                if (handler == null) handler = new Handler(Looper.getMainLooper());
+                try {
+                    tts = new TextToSpeech(context.getApplicationContext(), this);
+                } catch (Exception ex) {
+                    // The constructor binds the system TTS service inline and can
+                    // throw (a broken or unbindable default engine surfaces as a
+                    // SecurityException) straight on the main looper. Uncaught that
+                    // took the whole app down on the first voice call, and with
+                    // initFailed left false every later speak() queued forever
+                    // waiting for a bind that was never scheduled.
+                    Log.e(TAG, "TTS engine construction failed: " + ex);
+                    tts = null;
+                    isInitialized = false;
+                    initFailed = true;
+                    constructionFailed = true;
+                }
+                if (!constructionFailed) {
+                    initTimeout = () -> {
+                        boolean timedOut;
+                        synchronized (stateLock) {
+                            timedOut = !isInitialized;
+                            if (timedOut) initFailed = true;
+                        }
+                        if (timedOut) {
+                            Log.w(TAG, "TTS init timed out - no working speech engine");
+                            drainPending("engine_timeout");
+                            drainVoices();
+                        }
+                    };
+                    handler.postDelayed(initTimeout, INIT_TIMEOUT_MS);
+                }
             }
         }
         if (constructionFailed) {
