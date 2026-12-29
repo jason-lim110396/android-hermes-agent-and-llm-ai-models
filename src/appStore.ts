@@ -2369,6 +2369,16 @@ async function executeHermesAgent(
         target: rawNumber,
         message: userText.replace(/^(call|dial|send\s+sms|text)(\s+\d+)?\s*/i, '').trim()
       };
+    } else if (tool.name === 'code_interpreter') {
+      // The sandbox executes arithmetic only, so hand it the expression rather
+      // than the whole English sentence: "calculate 25 * 4" must arrive as
+      // "25 * 4", or the whitelist refuses the word "calculate" and the step
+      // never computes anything.
+      const expression = userText
+        .replace(/^(please\s+)?(what(?:'s|\s+is)|how\s+much\s+is|calculate|compute|solve|evaluate)\s*/i, '')
+        .replace(/[?.!]+$/, '')
+        .trim();
+      args = { code: expression || userText };
     } else {
       args = { code: userText };
     }
