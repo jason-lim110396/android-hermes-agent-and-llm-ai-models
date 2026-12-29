@@ -93,6 +93,11 @@ export default function VoiceCallModal({ isOpen, onClose }: VoiceCallModalProps)
   // recognition instead of letting the caller land in a failed "connecting".
   const [sttStatus, setSttStatus] = useState<'checking' | 'available' | 'unavailable'>('checking');
   const canSpeak = sttStatus === 'available';
+  // The effects below must not depend on startRecognitionSafe's identity: it
+  // is re-created on every render, so listing it as a dependency re-ran the
+  // whole connect sequence on every tick. They call the latest through these.
+  const canSpeakRef = useRef(canSpeak);
+  const startRecognitionSafeRef = useRef<() => void>(() => {});
 
   // Call duration counter
   useEffect(() => {
@@ -288,7 +293,19 @@ export default function VoiceCallModal({ isOpen, onClose }: VoiceCallModalProps)
   }, [isGenerating, isOpen, chatSessions, activeChatSessionId, canSpeak]);
 
 
-  // Initial connect when modal opens
+  // Keep the latest startRecognitionSafe and canSpeak for the effects below:
+  // startRecognitionSafe is re-created on every render, so depending on its
+  // identity re-ran the whole connect sequence on every tick.
+  useEffect(() => {
+    startRecognitionSafeRef.current = startRecognitionSafe;
+    canSpeakRef.current = canSpeak;
+  });
+
+  // Initial connect when modal opens. Only a real open/close transition runs
+  // it: the old dependency list included startRecognitionSafe (a new function
+  // every render), so every render cleaned up - aborting recognition,
+  // cancelling speech - and re-spoke the greeting. The call could never settle
+  // into listening, and the greeting restarted on every duration tick.
   useEffect(() => {
     if (!isOpen) return;
 
@@ -320,35 +337,10 @@ export default function VoiceCallModal({ isOpen, onClose }: VoiceCallModalProps)
       // transition to 'listening' and start recognition once speech finishes.
       if (!isOpenRef.current || isSpeakingRef.current || isGeneratingRef.current) return;
       setCallState('listening');
-      if (!isMutedRef.current && canSpeak) {
-        startRecognitionSafe();
+      if (!isMutedRef.current && canSpeakRef.current) {
+        startRecognitionSafeRef.current();
       }
     }, 800);
-
-    // Preflight: probe the real STT engine. A registered plugin is not the same
-    // as an installed recognition service, so if the probe reports unavailable
-    // we never arm recognition and the caller gets a clear unavailable state
-    // (manual quick input stays usable) instead of a failed "connecting".
-    if (sttStatus === 'checking') {
-      let cancelled = false;
-      void (async () => {
-        const result = await probeSpeechInput();
-        if (cancelled) return;
-        setSttStatus(result.available ? 'available' : 'unavailable');
-        if (
-          result.available &&
-          isOpenRef.current &&
-          !isMutedRef.current &&
-          !isSpeakingRef.current &&
-          !isGeneratingRef.current
-        ) {
-          startRecognitionSafe();
-        }
-      })();
-      return () => {
-        cancelled = true;
-      };
-    }
 
     return () => {
       clearTimeout(startTimeout);
@@ -361,7 +353,43 @@ export default function VoiceCallModal({ isOpen, onClose }: VoiceCallModalProps)
       silenceDetectorRef.current?.clear();
       cancelSpeech();
     };
-  }, [isOpen, startRecognitionSafe, canSpeak, sttStatus]);
+  }, [isOpen]);
+
+  // Preflight: probe the real STT engine. A registered plugin is not the same
+  // as an installed recognition service, so if the probe reports unavailable
+  // we never arm recognition and the caller gets a clear unavailable state
+  // (manual quick input stays usable) instead of a failed "connecting". Its
+  // own effect: living inside the connect effect, the sttStatus dependency
+  // re-ran the greeting every time the probe resolved.
+  useEffect(() => {
+    if (!isOpen || sttStatus !== 'checking') return;
+    let cancelled = false;
+    void (async () => {
+      const result = await probeSpeechInput();
+      if (cancelled) return;
+      setSttStatus(result.available ? 'available' : 'unavailable');
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, sttStatus]);
+
+  // Arm recognition once the probe reports the engine available. This runs
+  // after the resolving render commits, so the ref already holds a callback
+  // with canSpeak true - calling it from the probe's async continuation would
+  // read the stale pre-probe closure and silently never start.
+  useEffect(() => {
+    if (sttStatus !== 'available') return;
+    if (
+      !isOpenRef.current ||
+      isMutedRef.current ||
+      isSpeakingRef.current ||
+      isGeneratingRef.current
+    ) {
+      return;
+    }
+    startRecognitionSafeRef.current();
+  }, [sttStatus]);
 
   const handleCommitUserSpeech = async (text: string) => {
     if (!text.trim() || isGenerating || turnPendingRef.current) return;
