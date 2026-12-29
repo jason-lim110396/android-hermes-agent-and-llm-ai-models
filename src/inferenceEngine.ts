@@ -1718,6 +1718,15 @@ export async function callRealLLMInference({
           throw stallErr;
         } finally {
           clearStallWatchdog();
+          // Close the stream generator on every exit path (stop, stall, throw).
+          // A generator left suspended at yield keeps the worker's decode state
+          // and GPU buffers alive into the next turn or model switch. The wait
+          // is bounded because a pending next() may never settle on a dead GPU
+          // context, and this cleanup must not hang the turn it is closing.
+          try {
+            const closing = chunkIterator.return?.();
+            if (closing) await Promise.race([closing, new Promise((r) => setTimeout(r, 2000))]);
+          } catch (_) {}
           webllmGenerationActive = false;
         }
 
