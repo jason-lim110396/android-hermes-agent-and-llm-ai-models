@@ -311,7 +311,10 @@ export default function TaskWorkflowsStudio() {
       await new Promise((r) => setTimeout(r, 600));
 
       const findTool = AGENT_TOOLS.find((t) => t.name === 'find_device_files');
-      const filesResult = findTool ? await findTool.execute({ query: 'store receipt invoice tax grocery', file_type: 'image' }) : 'App-local search unavailable.';
+      // "image" is not a filter the tool accepts (it has no camera-roll
+      // index) and made step 1 return the no-index notice without searching;
+      // receipts live in app-local notes and attachments, so search both.
+      const filesResult = findTool ? await findTool.execute({ query: 'store receipt invoice tax grocery', file_type: 'all' }) : 'App-local search unavailable.';
       step1.status = 'completed';
       step1.result = filesResult;
 
