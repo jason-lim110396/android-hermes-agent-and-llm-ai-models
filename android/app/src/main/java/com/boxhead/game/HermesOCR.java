@@ -91,6 +91,13 @@ public class HermesOCR extends Plugin {
             String base64 = image.contains(",") ? image.substring(image.indexOf(",") + 1) : image;
             byte[] bytes = Base64.decode(base64, Base64.DEFAULT);
             bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+        } catch (OutOfMemoryError oom) {
+            // decodeByteArray allocates the whole bitmap up front: a large
+            // photo can exhaust the heap, and an Error is not caught by the
+            // Exception handler below - Capacitor does not settle the call
+            // either, so the JS promise just hung forever. Reject honestly.
+            call.reject("Image is too large to decode (out of memory)");
+            return;
         } catch (Exception e) {
             call.reject("Could not decode image: " + e.getMessage());
             return;
