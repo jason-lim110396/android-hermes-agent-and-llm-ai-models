@@ -2331,20 +2331,12 @@ async function executeHermesAgent(
     } else if (tool.name === 'create_image') {
       args = { prompt: userText };
     } else if (tool.name === 'find_device_files') {
-      args = {
-        query: userText,
-        file_type: /video|mp4|mov/i.test(q)
-          ? 'video'
-          : /image|photo|pic|screenshot/i.test(q)
-          ? 'image'
-          : /doc|pdf|word|report/i.test(q)
-          ? 'document'
-          : /code|script|ts|py/i.test(q)
-          ? 'code'
-          : /audio|voice|mp3/i.test(q)
-          ? 'audio'
-          : 'all',
-      };
+      // The tool filters only by what this app actually stores (attachments,
+      // clipboard vault, reminders, notes, starred) - it has no camera-roll or
+      // downloads index, and a media kind like "image" makes it refuse the
+      // call with a notice instead of searching. Let the query terms match
+      // across everything the app can see.
+      args = { query: userText, file_type: 'all' };
     } else if (tool.name === 'document_analyzer') {
       const docAtt = attachments.find((a) => a.textContent || a.type === 'file');
       args = {
