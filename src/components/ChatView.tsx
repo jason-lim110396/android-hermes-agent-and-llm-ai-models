@@ -1273,6 +1273,16 @@ export default function ChatView() {
     return filteredMessages.map((m) => m.id);
   }, [isSearching, filteredMessages]);
 
+  // The match list shrinks when the query is refined and grows as messages
+  // stream in. Nothing else resets the cursor, so without this clamp the
+  // counter could read "9/2" and the highlight pointed at an id that no
+  // longer existed.
+  React.useEffect(() => {
+    setSearchMatchIndex((idx) =>
+      matchingMessageIds.length === 0 ? 0 : Math.min(idx, matchingMessageIds.length - 1)
+    );
+  }, [matchingMessageIds]);
+
   const handleNavigateSearchMatch = (direction: 'next' | 'prev') => {
     if (matchingMessageIds.length === 0) return;
     triggerHaptic(15);
