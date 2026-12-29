@@ -240,6 +240,10 @@ async function streamChatCompletion(
   else signal.addEventListener('abort', forwardAbort, { once: true });
   armTimer(FIRST_BYTE_TIMEOUT_MS);
 
+  // Declared outside the try so the finally below can cancel and release it
+  // on every exit path - it stays null until a 200 response with a body lands.
+  let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
+
   try {
     const isOpnRouter = candidate.endpoint.toLowerCase().includes('openrouter.ai');
     const buildBody = (includeUsage: boolean) =>
@@ -324,7 +328,7 @@ async function streamChatCompletion(
     // (which used to fall through to on-device inference with no explanation).
     if (!res.body) throw new Error(`${candidate.label} returned an empty response body`);
 
-    const reader = res.body.getReader();
+    reader = res.body.getReader();
     const decoder = new TextDecoder();
     let fullText = '';
     let buffer = '';
@@ -557,6 +561,15 @@ async function streamChatCompletion(
     }
     throw err;
   } finally {
+    // Release the response body on every exit path - stop, timeout, or an
+    // in-body limit error. Only the abort path used to cancel the reader, so a
+    // stalled or rate-limited endpoint kept streaming in the background and
+    // repeated exhausted chains wedged the WebView's small connection pool for
+    // later requests.
+    if (reader) {
+      try { await reader.cancel(); } catch (_) {}
+      try { reader.releaseLock(); } catch (_) {}
+    }
     clearTimer();
     signal.removeEventListener('abort', forwardAbort);
   }
