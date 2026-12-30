@@ -13,7 +13,7 @@ import {
   isWakeLockActive,
 } from '@/utils/wakeLock';
 import { getInstalledAppVersion } from '@/utils/appVersion';
-import { listNativeTtsVoices, sortNativeVoices } from '@/utils/ttsVoices';
+import { listNativeTtsVoices, sortNativeVoices, ttsEngineAvailable } from '@/utils/ttsVoices';
 import { isNativeAndroidApp } from '@/utils/nativeAppSettings';
 import {
   getStorageQuotaReport,
@@ -236,6 +236,9 @@ export default function SettingsView() {
   const downloads = useAppStore((s) => s.downloads);
 
   const [voiceOptions, setVoiceOptions] = useState<VoiceOption[]>([]);
+  // Whether the native HermesTTS engine can actually speak, probed on mount so
+  // the voice section can report engine availability instead of an empty picker.
+  const [ttsEngineStatus, setTtsEngineStatus] = useState<'checking' | 'available' | 'unavailable'>('checking');
 
   // The installed APK reports its own versionName; a hardcoded string here
   // drifted from the build that was actually on the phone.
@@ -290,6 +293,18 @@ export default function SettingsView() {
     return () => {
       alive = false;
       detachBrowserVoices?.();
+    };
+  }, []);
+
+  // Probe the native TTS engine so the voice section can report whether spoken
+  // replies will actually work on this device.
+  useEffect(() => {
+    let alive = true;
+    ttsEngineAvailable().then((available) => {
+      if (alive) setTtsEngineStatus(available ? 'available' : 'unavailable');
+    });
+    return () => {
+      alive = false;
     };
   }, []);
 
@@ -1328,6 +1343,15 @@ export default function SettingsView() {
               <div>
                 <h4 className="text-xs font-bold text-white flex items-center gap-1.5">
                   <span>Speech Synthesis & Voice Tuning</span>
+                  <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold border ${
+                    ttsEngineStatus === 'available'
+                      ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30'
+                      : ttsEngineStatus === 'unavailable'
+                      ? 'bg-rose-500/20 text-rose-400 border-rose-500/30'
+                      : 'bg-zinc-800 text-zinc-500 border-zinc-700'
+                  }`}>
+                    {ttsEngineStatus === 'available' ? 'TTS engine: Available' : ttsEngineStatus === 'unavailable' ? 'TTS engine: Unavailable' : 'Checking engine…'}
+                  </span>
                 </h4>
                 <p className="text-[10px] text-zinc-400">Configure real-time voice speech rate, pitch, and voice synthesis engine</p>
               </div>
