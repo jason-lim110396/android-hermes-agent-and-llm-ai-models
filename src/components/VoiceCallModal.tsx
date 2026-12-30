@@ -35,6 +35,7 @@ import {
   probeSpeechInput,
   type SpeechSession,
 } from '@/utils/speechRecognition';
+import { ttsEngineAvailable } from '@/utils/ttsVoices';
 
 type CallState = 'connecting' | 'listening' | 'thinking' | 'speaking';
 
@@ -93,10 +94,15 @@ export default function VoiceCallModal({ isOpen, onClose }: VoiceCallModalProps)
   // recognition instead of letting the caller land in a failed "connecting".
   const [sttStatus, setSttStatus] = useState<'checking' | 'available' | 'unavailable'>('checking');
   const canSpeak = sttStatus === 'available';
+  // Spoken replies need the TTS engine, probed separately below. A registered
+  // plugin is not the same as an engine that can actually speak.
+  const [ttsStatus, setTtsStatus] = useState<'checking' | 'available' | 'unavailable'>('checking');
+  const canSpeakTts = ttsStatus === 'available';
   // The effects below must not depend on startRecognitionSafe's identity: it
   // is re-created on every render, so listing it as a dependency re-ran the
   // whole connect sequence on every tick. They call the latest through these.
   const canSpeakRef = useRef(canSpeak);
+  const canSpeakTtsRef = useRef(canSpeakTts);
   const startRecognitionSafeRef = useRef<() => void>(() => {});
 
   // Call duration counter
@@ -277,7 +283,11 @@ export default function VoiceCallModal({ isOpen, onClose }: VoiceCallModalProps)
               utterance.lang = 'en-US';
               utterance.volume = 1.0;
             }
-            speakGuarded(utterance, chunk);
+            // Only speak aloud when the TTS engine is available; otherwise the
+            // assistant reply is text-only and the banner explains why.
+            if (canSpeakTtsRef.current) {
+              speakGuarded(utterance, chunk);
+            }
           } else {
             setCallState('listening');
             if (canSpeak) {
@@ -299,6 +309,7 @@ export default function VoiceCallModal({ isOpen, onClose }: VoiceCallModalProps)
   useEffect(() => {
     startRecognitionSafeRef.current = startRecognitionSafe;
     canSpeakRef.current = canSpeak;
+    canSpeakTtsRef.current = canSpeakTts;
   });
 
   // Initial connect when modal opens. Only a real open/close transition runs
@@ -373,6 +384,22 @@ export default function VoiceCallModal({ isOpen, onClose }: VoiceCallModalProps)
       cancelled = true;
     };
   }, [isOpen, sttStatus]);
+
+  // Preflight: probe the real TTS engine. If the engine can't speak, assistant
+  // replies are text-only and the caller sees a clear unavailable state instead
+  // of wondering why Hermes stays silent.
+  useEffect(() => {
+    if (!isOpen || ttsStatus !== 'checking') return;
+    let cancelled = false;
+    void (async () => {
+      const available = await ttsEngineAvailable();
+      if (cancelled) return;
+      setTtsStatus(available ? 'available' : 'unavailable');
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, ttsStatus]);
 
   // Arm recognition once the probe reports the engine available. This runs
   // after the resolving render commits, so the ref already holds a callback
@@ -635,6 +662,16 @@ export default function VoiceCallModal({ isOpen, onClose }: VoiceCallModalProps)
           <div className="mt-4 max-w-sm px-3.5 py-2 rounded-xl bg-amber-950/80 border border-amber-500/40 text-amber-200 text-xs flex items-center gap-2">
             <AlertCircle className="w-4 h-4 shrink-0 text-amber-400" />
             <span>{permissionError}</span>
+          </div>
+        )}
+
+        {/* TTS / Spoken Replies Unavailable */}
+        {ttsStatus === 'unavailable' && (
+          <div className="mt-4 max-w-sm px-3.5 py-2 rounded-xl bg-amber-950/80 border border-amber-500/40 text-amber-200 text-xs flex items-center gap-2">
+            <Volume2 className="w-4 h-4 shrink-0 text-amber-400" />
+            <span>
+              Spoken replies are unavailable on this device - the text-to-speech engine is missing. Replies appear as text; tap the orb or use quick input instead.
+            </span>
           </div>
         )}
 
