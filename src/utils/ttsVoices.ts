@@ -34,6 +34,18 @@ interface HermesTTSVoicePlugin {
 /** Same key appStore already persists the chosen voice under. */
 export const VOICE_STORAGE_KEY = 'hermes_voice_uri';
 
+/** True when the native HermesTTS plugin is registered and reports itself available. */
+export async function ttsEngineAvailable(): Promise<boolean> {
+  const plugin = getVoicePlugin();
+  if (!plugin) return false;
+  try {
+    const result = await plugin.listVoices();
+    return !!result?.available;
+  } catch {
+    return false;
+  }
+}
+
 let voicePlugin: HermesTTSVoicePlugin | null = null;
 let cachedVoices: NativeTtsVoice[] | null = null;
 
