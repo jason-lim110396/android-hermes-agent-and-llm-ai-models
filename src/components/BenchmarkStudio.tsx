@@ -826,11 +826,24 @@ export default function BenchmarkStudio() {
             const charsPerToken = totalTokens > 0 ? (totalChars / totalTokens).toFixed(2) : '0';
             const vocabDisplay = tokenizerModel === 'hermes3' ? '128,256' : tokenizerModel === 'minicpm' ? '73,440' : tokenizerModel === 'gemma2' ? '256,000' : '129,280';
 
-            const handleCopyTokenIds = () => {
+            const handleCopyTokenIds = async () => {
               const idList = tokens.map((t) => t.id);
-              navigator.clipboard.writeText(JSON.stringify(idList));
-              setIsCopiedTokens(true);
-              triggerHaptic(30);
+              // Guard the clipboard write the same way every other copy
+              // action in the app does: Android WebView clipboard writes can
+              // reject (permission denied, API absent) and an un-awaited
+              // promise becomes an unhandled rejection that also leaves a
+              // false "copied" state.
+              if (typeof navigator === 'undefined' || !navigator.clipboard) {
+                setIsCopiedTokens(false);
+                return;
+              }
+              try {
+                await navigator.clipboard.writeText(JSON.stringify(idList));
+                setIsCopiedTokens(true);
+                triggerHaptic(30);
+              } catch (_) {
+                setIsCopiedTokens(false);
+              }
               setTimeout(() => setIsCopiedTokens(false), 2000);
             };
 
