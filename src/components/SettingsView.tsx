@@ -24,7 +24,7 @@ import {
   type CacheAuditResult,
 } from '@/utils/storageGuard';
 import { AVAILABLE_MODELS } from '@/models';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Sliders,
   Shield,
@@ -233,6 +233,7 @@ export default function SettingsView() {
   const speakText = useAppStore((s) => s.speakText);
   const stopSpeaking = useAppStore((s) => s.stopSpeaking);
   const isSpeaking = useAppStore((s) => s.isSpeaking);
+  const downloads = useAppStore((s) => s.downloads);
 
   const [voiceOptions, setVoiceOptions] = useState<VoiceOption[]>([]);
 
@@ -307,6 +308,24 @@ export default function SettingsView() {
   const [isPurgingOrphans, setIsPurgingOrphans] = useState(false);
   const [purgeStatusMessage, setPurgeStatusMessage] = useState<string | null>(null);
   const [, setCooldownTick] = useState(0);
+
+  // Model download summary for the Settings storage card: how many models are
+  // actively downloading, queued, paused, ready, or failed, plus the storage
+  // occupied by downloaded weights. Settings previously had no download view at
+  // all, so users had to open Model Hub to check transfer status.
+  const downloadSummary = useMemo(() => {
+    const list = Object.values(downloads);
+    const readyIds = new Set(list.filter((d) => d.isReady).map((d) => d.modelId));
+    const usedMB = AVAILABLE_MODELS.filter((m) => readyIds.has(m.id)).reduce((acc, m) => acc + m.sizeMB, 0);
+    return {
+      active: list.filter((d) => d.isDownloading && !d.isQueued).length,
+      queued: list.filter((d) => d.isQueued).length,
+      paused: list.filter((d) => d.isPaused && !d.isDownloading).length,
+      ready: readyIds.size,
+      failed: list.filter((d) => !!d.errorMessage).length,
+      usedMB,
+    };
+  }, [downloads]);
 
   useEffect(() => {
     // Cooldown countdown: paused while the app is backgrounded, and it only
@@ -2498,6 +2517,45 @@ export default function SettingsView() {
               )}
             </div>
           )}
+
+          {/* Model Downloads Status */}
+          <div className="pt-2 border-t border-zinc-800/60">
+            <div className="flex items-center justify-between mb-1.5">
+              <div>
+                <h5 className="text-[11px] font-bold text-zinc-300 flex items-center gap-1.5">
+                  <Download className="w-3 h-3 text-cyan-400" />
+                  <span>Model Downloads</span>
+                </h5>
+                <p className="text-[10px] text-zinc-500">
+                  Weight transfers for on-device models. Paused downloads resume when you return to the app.
+                </p>
+              </div>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 p-2.5 rounded-xl bg-zinc-950/60 border border-zinc-800 text-[11px]">
+              <div className="text-center">
+                <div className="text-zinc-400">Active</div>
+                <div className="font-mono font-bold text-cyan-300">{downloadSummary.active}</div>
+              </div>
+              <div className="text-center">
+                <div className="text-zinc-400">Queued</div>
+                <div className="font-mono font-bold text-amber-300">{downloadSummary.queued}</div>
+              </div>
+              <div className="text-center">
+                <div className="text-zinc-400">Paused</div>
+                <div className="font-mono font-bold text-zinc-300">{downloadSummary.paused}</div>
+              </div>
+              <div className="text-center">
+                <div className="text-zinc-400">Ready</div>
+                <div className="font-mono font-bold text-emerald-300">{downloadSummary.ready}</div>
+              </div>
+            </div>
+            <div className="flex items-center justify-between mt-2 p-2 rounded-lg bg-zinc-950/40 border border-zinc-800/60 text-[10px]">
+              <span className="text-zinc-400">Model storage used</span>
+              <span className={`font-mono font-bold ${downloadSummary.failed > 0 ? 'text-amber-300' : 'text-zinc-200'}`}>
+                {downloadSummary.usedMB} MB {downloadSummary.failed > 0 && `(${downloadSummary.failed} failed)`}
+              </span>
+            </div>
+          </div>
 
           {/* Cache Integrity & Orphan Weight Auditor */}
           <div className="pt-2 border-t border-zinc-800/60">
